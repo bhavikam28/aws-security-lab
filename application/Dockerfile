@@ -45,6 +45,7 @@ COPY --from=builder /build/assets ./assets
 
 # INTENTIONAL: Copy wizexercise.txt file
 # This file contains the name and demonstrates custom file inclusion
+# Updated: Trigger new workflow run with latest code
 COPY src/wizexercise.txt ./wizexercise.txt
 
 # Verify wizexercise.txt exists

@@ -56,8 +56,9 @@ jobs:
       - name: Run Trivy on Terraform
         uses: aquasecurity/trivy-action@master
         with:
-          scan_type: 'config'
-          scan_ref: terraform/
+          # NOTE: Trivy action uses hyphenated input names (scan-type, scan-ref, exit-code)
+          scan-type: 'config'
+          scan-ref: 'terraform/'
           format: 'json'
           output: 'trivy-terraform-results.json'
 

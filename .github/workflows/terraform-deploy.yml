@@ -113,11 +113,12 @@ jobs:
         if: matrix.scanner == 'trivy'
         uses: aquasecurity/trivy-action@master
         with:
-          scan_type: 'config'
-          scan_ref: terraform/
+          # NOTE: Trivy action uses hyphenated input names (scan-type, scan-ref, exit-code)
+          scan-type: 'config'
+          scan-ref: 'terraform/'
           format: 'sarif'
           output: 'trivy-results.sarif'
-          exit_code: '0'  # INTENTIONAL: Don't fail on findings
+          exit-code: '0'  # INTENTIONAL: Don't fail on findings
 
       # NOTE: Wiz IaC Scanning would be integrated here if Wiz API access is available
       # Wiz CLI can scan Terraform files and provide attack path analysis
@@ -131,9 +132,11 @@ jobs:
       #     scan-path: 'terraform/'
       #   This would show complete attack paths, not just individual findings
 
+      # Upload SARIF results for scanners that produce them.
+      # Skip tfsec because it doesn't generate a SARIF file in this workflow.
       - name: Upload SARIF results
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: always() && matrix.scanner != 'tfsec'
         with:
           sarif_file: ${{ matrix.scanner == 'checkov' && 'checkov-results.sarif' || 'trivy-results.sarif' }}
 

@@ -1,5 +1,6 @@
 # Main Terraform Configuration for Wiz Security Lab
 # This file composes all modules to create the complete infrastructure
+# Updated: IAM permissions fix applied
 
 # Random ID for unique resource names
 resource "random_id" "bucket_suffix" {

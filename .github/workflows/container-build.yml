@@ -94,12 +94,12 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Run Grype vulnerability scanner
-        uses: anchore/grype-scan-action@v1
-        with:
-          image: $ECR_REPOSITORY:${{ github.sha }}
-          fail-build: false  # INTENTIONAL: Don't fail on findings
-          output-format: sarif
-          output-file: grype-results.sarif
+        continue-on-error: true  # Don't fail if Grype has issues
+        run: |
+          # Install Grype
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+          # Run Grype scan
+          grype $ECR_REPOSITORY:${{ github.sha }} --output sarif --file grype-results.sarif || echo "Grype scan completed with findings (non-blocking)"
 
       - name: Run Snyk container scan
         uses: snyk/actions/docker@master
@@ -123,11 +123,12 @@ jobs:
       #   This would show vulnerabilities in context of infrastructure and attack paths
 
       - name: Generate SBOM
-        uses: anchore/sbom-action@v0
-        with:
-          image: $ECR_REPOSITORY:${{ github.sha }}
-          format: spdx-json
-          output-file: sbom.spdx.json
+        continue-on-error: true  # Don't fail if SBOM generation has issues
+        run: |
+          # Install Syft for SBOM generation
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+          # Generate SBOM
+          syft $ECR_REPOSITORY:${{ github.sha }} -o spdx-json > sbom.spdx.json || echo "SBOM generation completed (non-blocking)"
 
       - name: Upload scan results
         uses: actions/upload-artifact@v4

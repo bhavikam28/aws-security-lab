@@ -192,6 +192,9 @@ jobs:
       - name: Configure kubectl for EKS
         run: |
           aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+          # Verify kubectl can connect to cluster
+          kubectl cluster-info || echo "⚠️  Warning: Could not connect to cluster"
+          kubectl get nodes || echo "⚠️  Warning: Could not list nodes"
 
       - name: Verify AWS Load Balancer Controller
         run: |
@@ -240,14 +243,15 @@ jobs:
       - name: Deploy to Kubernetes
         working-directory: kubernetes/manifests
         run: |
-          kubectl apply -f namespace.yaml
-          kubectl apply -f configmap.yaml
-          kubectl apply -f secret.yaml
-          kubectl apply -f serviceaccount.yaml
-          kubectl apply -f rbac.yaml
-          kubectl apply -f deployment.yaml
-          kubectl apply -f service.yaml
-          kubectl apply -f ingress.yaml
+          # Apply with validation disabled to avoid OpenAPI schema download issues
+          kubectl apply -f namespace.yaml --validate=false
+          kubectl apply -f configmap.yaml --validate=false
+          kubectl apply -f secret.yaml --validate=false
+          kubectl apply -f serviceaccount.yaml --validate=false
+          kubectl apply -f rbac.yaml --validate=false
+          kubectl apply -f deployment.yaml --validate=false
+          kubectl apply -f service.yaml --validate=false
+          kubectl apply -f ingress.yaml --validate=false
 
       - name: Wait for rollout
         run: |

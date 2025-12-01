@@ -1,0 +1,273 @@
+# EKS Cluster Module
+# INTENTIONAL: Contains security misconfigurations for demonstration
+# DO NOT use in production
+
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.23"
+    }
+  }
+}
+
+# EKS Cluster
+# INTENTIONAL: Public endpoint accessible from 0.0.0.0/0
+resource "aws_eks_cluster" "main" {
+  name     = var.cluster_name
+  role_arn = aws_iam_role.cluster.arn
+  version  = var.cluster_version
+
+  vpc_config {
+    subnet_ids              = var.private_subnet_ids
+    endpoint_private_access = true
+    endpoint_public_access  = true
+    # INTENTIONAL VULNERABILITY: Public endpoint accessible from anywhere
+    # Should restrict to specific CIDR blocks or VPN
+    public_access_cidrs = ["0.0.0.0/0"] # Should be restricted
+  }
+
+  # INTENTIONAL: Secrets encryption disabled
+  # Should use KMS encryption for etcd
+  # encryption_config {
+  #   provider {
+  #     key_arn = aws_kms_key.eks.arn
+  #   }
+  #   resources = ["secrets"]
+  # }
+
+  # Enable all control plane logging
+  enabled_cluster_log_types = [
+    "api",
+    "audit",
+    "authenticator",
+    "controllerManager",
+    "scheduler"
+  ]
+
+  # INTENTIONAL: Log retention only 7 days (should be 90+ days)
+  # No KMS encryption for logs
+  depends_on = [
+    aws_cloudwatch_log_group.cluster,
+    aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy,
+    aws_iam_role_policy_attachment.cluster_AmazonEKSVPCResourceController,
+  ]
+
+  tags = merge(
+    var.tags,
+    {
+      Name = var.cluster_name
+      Note = "INTENTIONALLY INSECURE - For demonstration only"
+    }
+  )
+}
+
+# CloudWatch Log Group for EKS
+# INTENTIONAL: Short retention, no encryption
+resource "aws_cloudwatch_log_group" "cluster" {
+  name              = "/aws/eks/${var.cluster_name}/cluster"
+  retention_in_days = 7 # INTENTIONAL: Should be 90+ days for compliance
+
+  # INTENTIONAL: No KMS encryption
+  # kms_key_id = aws_kms_key.cloudwatch.arn
+}
+
+# IAM Role for EKS Cluster
+resource "aws_iam_role" "cluster" {
+  name = "${var.cluster_name}-cluster-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "eks.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = var.tags
+}
+
+# Attach required policies
+resource "aws_iam_role_policy_attachment" "cluster_AmazonEKSClusterPolicy" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+  role       = aws_iam_role.cluster.name
+}
+
+resource "aws_iam_role_policy_attachment" "cluster_AmazonEKSVPCResourceController" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSVPCResourceController"
+  role       = aws_iam_role.cluster.name
+}
+
+# EKS Node Group
+# INTENTIONAL: IMDSv1 enabled, overly permissive IAM role
+resource "aws_eks_node_group" "main" {
+  cluster_name    = aws_eks_cluster.main.name
+  node_group_name = "${var.cluster_name}-nodes"
+  node_role_arn   = aws_iam_role.nodes.arn
+  subnet_ids      = var.private_subnet_ids
+  instance_types  = [var.node_instance_type]
+
+  scaling_config {
+    desired_size = var.node_desired_size
+    max_size     = var.node_max_size
+    min_size     = var.node_min_size
+  }
+
+  # INTENTIONAL VULNERABILITY: IMDSv1 enabled
+  # Attack Vector: SSRF in application → IMDSv1 → steal IAM credentials
+  # Real-world: Capital One breach (2019)
+  remote_access {
+    ec2_ssh_key               = var.key_pair_name
+    source_security_group_ids = [aws_security_group.node_group.id]
+  }
+
+  # INTENTIONAL: Update config allows IMDSv1
+  update_config {
+    max_unavailable = 1
+  }
+
+  # INTENTIONAL: No disk encryption
+  # disk_size = 20
+  # Should enable encryption with KMS
+
+  depends_on = [
+    aws_iam_role_policy_attachment.nodes_AmazonEKSWorkerNodePolicy,
+    aws_iam_role_policy_attachment.nodes_AmazonEKS_CNI_Policy,
+    aws_iam_role_policy_attachment.nodes_AmazonEC2ContainerRegistryReadOnly,
+    aws_iam_role_policy_attachment.nodes_AmazonEKSVPCResourceController,
+  ]
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.cluster_name}-nodes"
+    }
+  )
+}
+
+# Launch template for node group (to enable IMDSv2 requirement)
+# INTENTIONAL: We're NOT using this to keep IMDSv1 enabled
+# resource "aws_launch_template" "nodes" {
+#   name = "${var.cluster_name}-nodes"
+#   ...
+#   metadata_options {
+#     http_tokens = "required" # IMDSv2 only
+#   }
+# }
+
+# IAM Role for EKS Nodes
+# INTENTIONAL: Overly permissive managed policy
+resource "aws_iam_role" "nodes" {
+  name = "${var.cluster_name}-node-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+      }
+    ]
+  })
+
+  tags = var.tags
+}
+
+# INTENTIONAL: Attach PowerUserAccess managed policy
+# This gives nodes excessive permissions
+# Should use least privilege custom policy
+resource "aws_iam_role_policy_attachment" "nodes_PowerUserAccess" {
+  policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess" # INTENTIONAL: Too permissive
+  role       = aws_iam_role.nodes.name
+}
+
+# Required EKS node policies
+resource "aws_iam_role_policy_attachment" "nodes_AmazonEKSWorkerNodePolicy" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+  role       = aws_iam_role.nodes.name
+}
+
+resource "aws_iam_role_policy_attachment" "nodes_AmazonEKS_CNI_Policy" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
+  role       = aws_iam_role.nodes.name
+}
+
+resource "aws_iam_role_policy_attachment" "nodes_AmazonEC2ContainerRegistryReadOnly" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+  role       = aws_iam_role.nodes.name
+}
+
+resource "aws_iam_role_policy_attachment" "nodes_AmazonEKSVPCResourceController" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSVPCResourceController"
+  role       = aws_iam_role.nodes.name
+}
+
+# Security Group for Node Group
+# INTENTIONAL: Allows all traffic between nodes
+resource "aws_security_group" "node_group" {
+  name        = "${var.cluster_name}-node-sg"
+  description = "Security group for EKS node group"
+  vpc_id      = var.vpc_id
+
+  # INTENTIONAL: Allow all traffic between nodes
+  # Should use network policies to restrict pod-to-pod traffic
+  ingress {
+    description = "All traffic from nodes"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    self        = true
+  }
+
+  # Allow traffic from cluster
+  ingress {
+    description     = "Traffic from EKS cluster"
+    from_port       = 1025
+    to_port         = 65535
+    protocol        = "tcp"
+    security_groups = [aws_eks_cluster.main.vpc_config[0].cluster_security_group_id]
+  }
+
+  egress {
+    description = "All outbound traffic"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.cluster_name}-node-sg"
+    }
+  )
+}
+
+# OIDC Provider for IRSA (IAM Roles for Service Accounts)
+resource "aws_iam_openid_connect_provider" "cluster" {
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["9e99a48a9960b14926bb7f3b02e22da2b0ab7280"]
+  url             = aws_eks_cluster.main.identity[0].oidc[0].issuer
+
+  tags = var.tags
+}
+
+# Security Group for EKS Cluster
+# This is created automatically, but we reference it
+data "aws_security_group" "cluster" {
+  id = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
+}
+

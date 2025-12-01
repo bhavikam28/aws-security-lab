@@ -1,0 +1,17 @@
+Wiz Technical Exercise
+======================
+
+This file is included in the container image to demonstrate:
+1. Custom file inclusion in Docker images
+2. Container image validation
+3. Build process documentation
+
+Name: [TO BE UPDATED BY SUBMITTER]
+Date: [TO BE UPDATED ON DEPLOYMENT]
+Project: AWS Security Lab
+
+This file was added to the container image via the Dockerfile COPY command.
+It can be verified in the running container using:
+  kubectl exec <pod-name> -- cat /app/wizexercise.txt
+
+NOTE: This file must be updated with the actual submitter's name and date before final submission.

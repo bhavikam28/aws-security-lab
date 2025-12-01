@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-app
+  namespace: wiz-lab
+  labels:
+    app: todo-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: todo-app
+  template:
+    metadata:
+      labels:
+        app: todo-app
+    spec:
+      # INTENTIONAL: Using service account with cluster-admin permissions
+      serviceAccountName: todo-app-sa
+      
+      # INTENTIONAL: Multiple security misconfigurations
+      containers:
+      - name: todo-app
+        image: PLACEHOLDER_ECR_REPO_URL:latest
+        # Note: Replace PLACEHOLDER_ECR_REPO_URL with actual ECR repository URL
+        imagePullPolicy: Always
+        
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        
+        env:
+        # INTENTIONAL: Secrets in environment variables
+        # Environment variables are visible in pod spec and logs
+        - name: MONGODB_URI
+          valueFrom:
+            secretKeyRef:
+              name: todo-app-secret
+              key: MONGODB_URI
+        - name: MONGODB_DB
+          valueFrom:
+            configMapKeyRef:
+              name: todo-app-config
+              key: MONGODB_DB
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: todo-app-secret
+              key: SECRET_KEY
+        
+        # INTENTIONAL: Privileged container
+        # Allows container escape to host
+        securityContext:
+          privileged: true
+          runAsUser: 0
+          allowPrivilegeEscalation: true
+          capabilities:
+            add:
+            - SYS_ADMIN
+            - NET_ADMIN
+            - DAC_OVERRIDE
+          readOnlyRootFilesystem: false
+        # Should be:
+        # privileged: false
+        # runAsUser: 1000 (non-root)
+        # allowPrivilegeEscalation: false
+        # capabilities: {} (drop all)
+        # readOnlyRootFilesystem: true
+        
+        # INTENTIONAL: No resource limits
+        # Allows resource exhaustion attacks
+        # resources:
+        #   requests:
+        #     memory: "128Mi"
+        #     cpu: "100m"
+        #   limits:
+        #     memory: "256Mi"
+        #     cpu: "500m"
+        
+        # INTENTIONAL: Volume mount for container escape
+        # Mounting docker.sock allows container escape
+        volumeMounts:
+        - name: docker-sock
+          mountPath: /var/run/docker.sock
+        - name: host-fs
+          mountPath: /host
+          readOnly: false
+        # Should not mount docker.sock or host filesystem
+        
+        # INTENTIONAL: No liveness or readiness probes
+        # Kubernetes cannot detect unhealthy pods
+        # livenessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8080
+        #   initialDelaySeconds: 30
+        #   periodSeconds: 10
+        # readinessProbe:
+        #   httpGet:
+        #     path: /health
+        #     port: 8080
+        #   initialDelaySeconds: 5
+        #   periodSeconds: 5
+      
+      # INTENTIONAL: Host network access
+      # Pod shares host network namespace
+      # hostNetwork: false  # Should remain false, but documented as risk
+      
+      volumes:
+      # INTENTIONAL: Docker socket mount (container escape vector)
+      - name: docker-sock
+        hostPath:
+          path: /var/run/docker.sock
+          type: Socket
+      # INTENTIONAL: Host filesystem mount
+      - name: host-fs
+        hostPath:
+          path: /
+          type: Directory
+

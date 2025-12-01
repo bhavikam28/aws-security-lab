@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wiz-lab
+  labels:
+    name: wiz-lab
+    environment: lab
+    project: wiz-exercise
+

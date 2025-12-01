@@ -1,0 +1,38 @@
+# CRITICAL VULNERABILITY: Cluster-Admin RBAC
+# This gives the application pod complete control over the Kubernetes cluster
+# INTENTIONAL: This is a critical security misconfiguration for demonstration
+# DO NOT use in production
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: todo-app-cluster-admin
+  labels:
+    app: todo-app
+    # INTENTIONAL: No warning labels about security risk
+subjects:
+- kind: ServiceAccount
+  name: todo-app-sa
+  namespace: wiz-lab
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io
+# INTENTIONAL: Binding service account to cluster-admin role
+# This allows the pod to:
+# - Read/write all resources in all namespaces
+# - Read all secrets (including other namespaces)
+# - Modify RBAC rules
+# - Create privileged pods
+# - Access Kubernetes API server with full permissions
+# 
+# Attack Vector:
+# 1. Compromise pod
+# 2. Extract service account token
+# 3. Use token to access Kubernetes API
+# 4. Read all secrets, create privileged pods, etc.
+#
+# Real-world Parallel:
+# - Tesla Kubernetes exploit (2018)
+# - Shopify bug bounty ($25k for cluster-admin finding)
+

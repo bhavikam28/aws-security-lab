@@ -1,0 +1,44 @@
+# Terraform Variables Configuration
+# Copy this file to terraform.tfvars and update with your values
+# Note: terraform.tfvars is in .gitignore and should never be committed
+
+project_name = "aws-security-lab"
+environment  = "lab"
+aws_region   = "us-east-1"
+
+availability_zones = ["us-east-1a", "us-east-1b"]
+
+# VPC Configuration
+vpc_cidr            = "10.0.0.0/16"
+public_subnet_cidr  = "10.0.1.0/24"
+private_subnet_cidrs = ["10.0.10.0/24", "10.0.11.0/24"]
+
+# EC2 Key Pair
+key_pair_name = "YOUR_KEY_PAIR_NAME"
+
+# MongoDB Configuration
+mongodb_admin_user = "admin"
+mongodb_admin_pass = "YOUR_MONGODB_PASSWORD"
+mongodb_database   = "wizlab"
+mongodb_version    = "4.4.6"  # INTENTIONAL: Outdated version
+
+# EC2 Configuration
+ec2_instance_type = "t3.small"
+
+# EKS Configuration
+eks_cluster_version    = "1.29"
+eks_node_instance_type = "t3.small"  # Good performance for EKS, ~$15/month per node
+eks_node_min_size      = 2
+eks_node_max_size      = 4
+eks_node_desired_size  = 2
+
+# ECR Configuration
+ecr_repository_name = "wiz-todo-app"
+
+# Tags
+tags = {
+  Project     = "wiz-exercise"
+  Environment = "lab"
+  ManagedBy   = "terraform"
+  Owner       = "YOUR_NAME"
+}

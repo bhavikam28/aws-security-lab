@@ -1,0 +1,87 @@
+name: Infrastructure Security Scan
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  comprehensive-scan:
+    name: Comprehensive Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.6.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      # Traditional Scanners: Find individual misconfigurations
+      # WIZ COMPARISON: Traditional scanners show:
+      # - "SSH exposed" (Checkov)
+      # - "Public S3 bucket" (tfsec)  
+      # - "Overly permissive IAM" (Trivy)
+      # As separate, unconnected findings
+      #
+      # Wiz would show the complete picture:
+      # - Attack Path: SSH exposure → IAM escalation → S3 exfiltration
+      # - Toxic Combination: All 3 vulnerabilities create critical risk
+      # - Business Impact: Complete data breach possible in <30 minutes
+      # - Graph Visualization: How vulnerabilities connect to create attack paths
+
+      - name: Run Checkov
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: terraform/
+          framework: terraform
+          output_format: json
+          output_file_path: checkov-results.json
+
+      - name: Run tfsec
+        uses: aquasecurity/tfsec-action@v1.0.0
+        with:
+          working_directory: terraform/
+          soft_fail: true
+
+      - name: Run Trivy on Terraform
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan_type: 'config'
+          scan_ref: terraform/
+          format: 'json'
+          output: 'trivy-terraform-results.json'
+
+      # WIZ INTEGRATION POINT:
+      # If Wiz API access were available, we would add:
+      # - name: Run Wiz Comprehensive Scan
+      #   This would scan both IaC and running infrastructure,
+      #   showing complete attack paths and toxic combinations
+      #   that traditional point tools miss
+
+      - name: Upload scan results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: infrastructure-scan-results
+          path: |
+            checkov-results.json
+            trivy-terraform-results.json
+
+      - name: Generate security report
+        run: |
+          echo "## Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "### Checkov Findings" >> $GITHUB_STEP_SUMMARY
+          cat checkov-results.json | jq -r '.summary' >> $GITHUB_STEP_SUMMARY || echo "No Checkov results"
+          echo "### Trivy Findings" >> $GITHUB_STEP_SUMMARY
+          cat trivy-terraform-results.json | jq -r '.Results[].Misconfigurations[] | "\(.Type): \(.Title)"' >> $GITHUB_STEP_SUMMARY || echo "No Trivy results"
+

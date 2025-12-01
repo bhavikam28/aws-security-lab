@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todo-app-config
+  namespace: wiz-lab
+data:
+  MONGODB_DB: "wizlab"
+  # INTENTIONAL: MongoDB URI will be in Secret, but ConfigMap is less secure
+  # Should use Secret for all sensitive data
+

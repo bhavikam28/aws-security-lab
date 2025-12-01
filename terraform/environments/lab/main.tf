@@ -1,6 +1,7 @@
 # Main Terraform Configuration for Wiz Security Lab
 # This file composes all modules to create the complete infrastructure
 # Updated: IAM permissions fix applied - Instance Profile and OIDC Provider permissions added
+# Recovery: Recreating destroyed resources (MongoDB instance and EKS node group)
 
 # Random ID for unique resource names
 resource "random_id" "bucket_suffix" {

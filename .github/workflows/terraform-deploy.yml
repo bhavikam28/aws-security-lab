@@ -64,6 +64,9 @@ jobs:
     needs: terraform-validate
     # We want scans to run and report findings but NOT block the pipeline.
     continue-on-error: true
+    permissions:
+      contents: read  # Required to checkout code
+      security-events: write  # Required to upload SARIF results to code scanning
     strategy:
       matrix:
         scanner: [checkov, tfsec, trivy]
@@ -174,18 +177,11 @@ jobs:
       - name: Set Terraform variables from GitHub Secrets
         env:
           # 🔒 Sensitive variables from GitHub Secrets
-          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_mongodb_admin_pass }}
-          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_key_pair_name }}
+          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
+          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
         run: |
           echo "✓ Terraform variables loaded from GitHub Secrets"
           echo "✓ Using OIDC for AWS authentication (no access keys stored)"
-          # Debug: Verify key pair name is set (value will be masked)
-          if [ -z "$TF_VAR_key_pair_name" ]; then
-            echo "❌ ERROR: TF_VAR_key_pair_name is empty!"
-            exit 1
-          else
-            echo "✓ Key pair name is set (length: ${#TF_VAR_key_pair_name} characters)"
-          fi
 
       - name: Terraform Init
         working-directory: terraform/environments/lab
@@ -195,8 +191,8 @@ jobs:
         working-directory: terraform/environments/lab
         env:
           # Pass secrets to Terraform via TF_VAR_ prefix
-          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_mongodb_admin_pass }}
-          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_key_pair_name }}
+          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
+          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
         run: terraform plan -out=tfplan
 
       - name: Upload Terraform Plan
@@ -234,24 +230,11 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com  # Explicitly set audience for OIDC
 
-      - name: Verify Key Pair exists in AWS
-        run: |
-          KEY_PAIR_NAME="${{ secrets.TF_VAR_key_pair_name }}"
-          echo "Checking if key pair '$KEY_PAIR_NAME' exists in region ${{ env.AWS_REGION }}..."
-          if aws ec2 describe-key-pairs --key-names "$KEY_PAIR_NAME" --region ${{ env.AWS_REGION }} 2>/dev/null; then
-            echo "✓ Key pair '$KEY_PAIR_NAME' found in ${{ env.AWS_REGION }}"
-          else
-            echo "❌ ERROR: Key pair '$KEY_PAIR_NAME' NOT found in ${{ env.AWS_REGION }}"
-            echo "Available key pairs in ${{ env.AWS_REGION }}:"
-            aws ec2 describe-key-pairs --region ${{ env.AWS_REGION }} --query 'KeyPairs[*].KeyName' --output table || true
-            exit 1
-          fi
-
       - name: Set Terraform variables from GitHub Secrets
         env:
           # 🔒 Sensitive variables from GitHub Secrets
-          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_mongodb_admin_pass }}
-          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_key_pair_name }}
+          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
+          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
         run: |
           echo "✓ Terraform variables loaded from GitHub Secrets"
 
@@ -281,8 +264,8 @@ jobs:
         working-directory: terraform/environments/lab
         env:
           # Pass secrets to Terraform via TF_VAR_ prefix
-          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_mongodb_admin_pass }}
-          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_key_pair_name }}
+          TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
+          TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
         run: terraform apply -auto-approve tfplan
 
       - name: Output Terraform outputs

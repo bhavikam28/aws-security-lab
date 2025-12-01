@@ -25,6 +25,7 @@ jobs:
     permissions:
       id-token: write  # Required for OIDC authentication
       contents: read   # Required to checkout code
+      security-events: write  # Required to upload SARIF results to code scanning
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

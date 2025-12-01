@@ -239,6 +239,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: terraform-plan
+          path: terraform/environments/lab/
+
+      - name: Terraform Init
+        working-directory: terraform/environments/lab
+        run: terraform init
 
       - name: Terraform Apply
         working-directory: terraform/environments/lab

@@ -265,6 +265,15 @@ jobs:
           echo ""
           echo "⚠️  Review the plan above before applying"
 
+      - name: Remove OIDC Provider from State (if exists)
+        working-directory: terraform/environments/lab
+        run: |
+          # Remove the old OIDC provider resource from state if it exists
+          # This is safe because EKS creates it automatically and we now use a data source
+          terraform state rm module.eks.aws_iam_openid_connect_provider.cluster 2>/dev/null || {
+            echo "OIDC provider not in state (already removed or never existed)"
+          }
+
       - name: Terraform Apply
         working-directory: terraform/environments/lab
         env:

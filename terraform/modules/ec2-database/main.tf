@@ -139,15 +139,15 @@ resource "aws_iam_role_policy" "mongodb_instance" {
       {
         Effect = "Allow"
         Action = [
-          "ec2:*",                    # Can create/modify/delete any EC2 resource
-          "iam:PassRole",             # Can pass ANY role to new resources
-          "iam:CreateInstanceProfile", # Can create instance profiles
-          "iam:AttachRolePolicy",     # Can attach policies to roles
-          "sts:AssumeRole",           # Can assume other roles
-          "s3:*",                     # Full S3 access (for backup, but too broad)
+          "ec2:*",                         # Can create/modify/delete any EC2 resource
+          "iam:PassRole",                  # Can pass ANY role to new resources
+          "iam:CreateInstanceProfile",     # Can create instance profiles
+          "iam:AttachRolePolicy",          # Can attach policies to roles
+          "sts:AssumeRole",                # Can assume other roles
+          "s3:*",                          # Full S3 access (for backup, but too broad)
           "secretsmanager:GetSecretValue", # Can read all secrets (no resource restriction)
-          "ssm:GetParameter",         # Can read SSM parameters
-          "kms:Decrypt"               # Can decrypt KMS-encrypted data
+          "ssm:GetParameter",              # Can read SSM parameters
+          "kms:Decrypt"                    # Can decrypt KMS-encrypted data
         ]
         Resource = "*" # No resource restrictions - CRITICAL VULNERABILITY
       }
@@ -180,18 +180,18 @@ resource "aws_instance" "mongodb" {
   # Attack Vector: SSRF in application → IMDSv1 → steal IAM credentials
   # Real-world: Capital One breach (2019)
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "optional" # Should be "required" for IMDSv2
+    http_endpoint               = "enabled"
+    http_tokens                 = "optional" # Should be "required" for IMDSv2
     http_put_response_hop_limit = 1
   }
 
   # User data script installs MongoDB 4.4.6 (outdated version)
   user_data = base64encode(templatefile("${path.module}/user-data.sh", {
-    mongodb_version     = var.mongodb_version
-    mongodb_admin_user  = var.mongodb_admin_user
-    mongodb_admin_pass  = var.mongodb_admin_pass
-    mongodb_database    = var.mongodb_database
-    s3_backup_bucket    = var.s3_backup_bucket
+    mongodb_version    = var.mongodb_version
+    mongodb_admin_user = var.mongodb_admin_user
+    mongodb_admin_pass = var.mongodb_admin_pass
+    mongodb_database   = var.mongodb_database
+    s3_backup_bucket   = var.s3_backup_bucket
     aws_region         = var.aws_region
     project_name       = var.project_name
   }))
@@ -214,7 +214,7 @@ resource "aws_instance" "mongodb" {
 
 # Elastic IP for persistent public IP
 resource "aws_eip" "mongodb" {
-  domain = "vpc"
+  domain   = "vpc"
   instance = aws_instance.mongodb.id
 
   tags = merge(

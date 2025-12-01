@@ -50,8 +50,8 @@ resource "aws_cloudtrail" "main" {
 
   # Enable data events for S3
   event_selector {
-    read_write_type                 = "All"
-    include_management_events       = true
+    read_write_type                  = "All"
+    include_management_events        = true
     exclude_management_event_sources = []
 
     data_resource {
@@ -106,7 +106,7 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
         Resource = "${aws_s3_bucket.cloudtrail.arn}/*"
         Condition = {
           StringEquals = {
-            "s3:x-amz-acl" = "bucket-owner-full-control"
+            "s3:x-amz-acl"  = "bucket-owner-full-control"
             "AWS:SourceArn" = "arn:aws:cloudtrail:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:trail/${var.project_name}-cloudtrail"
           }
         }
@@ -282,8 +282,8 @@ resource "aws_iam_role_policy_attachment" "config" {
 #   2. Or skip this resource by commenting it out
 # For Free Tier: GuardDuty has a 30-day free trial, then charges apply
 resource "aws_guardduty_detector" "main" {
-  count                       = var.enable_guardduty ? 1 : 0  # Make it optional
-  enable                      = true
+  count                        = var.enable_guardduty ? 1 : 0 # Make it optional
+  enable                       = true
   finding_publishing_frequency = "FIFTEEN_MINUTES" # INTENTIONAL: Should be "ONE_HOUR" or "SIX_HOURS"
 
   # INTENTIONAL: S3 protection disabled
@@ -343,7 +343,7 @@ resource "aws_cloudwatch_event_rule" "guardduty_findings" {
 #   2. Or skip this resource by commenting it out
 # For Free Tier: Security Hub has a 30-day free trial, then charges apply
 resource "aws_securityhub_account" "main" {
-  count                   = var.enable_security_hub ? 1 : 0  # Make it optional
+  count                    = var.enable_security_hub ? 1 : 0 # Make it optional
   enable_default_standards = true
 
   # INTENTIONAL: No custom insights configured

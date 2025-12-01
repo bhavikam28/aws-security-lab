@@ -49,7 +49,7 @@ variable "mongodb_admin_user" {
   description = "MongoDB admin username"
   type        = string
   default     = "admin"
-  sensitive    = true
+  sensitive   = true
 }
 
 variable "mongodb_admin_pass" {
@@ -85,7 +85,7 @@ variable "eks_cluster_version" {
 variable "eks_node_instance_type" {
   description = "EC2 instance type for EKS nodes"
   type        = string
-  default     = "t3.small"  # Good performance for EKS, 2 vCPU, 2GB RAM
+  default     = "t3.small" # Good performance for EKS, 2 vCPU, 2GB RAM
 }
 
 variable "eks_node_min_size" {

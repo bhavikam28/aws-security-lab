@@ -22,12 +22,12 @@ variable "tags" {
 variable "enable_guardduty" {
   description = "Enable GuardDuty (requires subscription in AWS Console first for Free Tier)"
   type        = bool
-  default     = false  # Default to false for Free Tier accounts
+  default     = false # Default to false for Free Tier accounts
 }
 
 variable "enable_security_hub" {
   description = "Enable Security Hub (requires subscription in AWS Console first for Free Tier)"
   type        = bool
-  default     = false  # Default to false for Free Tier accounts
+  default     = false # Default to false for Free Tier accounts
 }
 

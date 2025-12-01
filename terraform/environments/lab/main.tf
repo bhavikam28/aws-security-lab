@@ -11,11 +11,11 @@ module "vpc" {
   source = "../../modules/vpc"
 
   project_name         = var.project_name
-  vpc_cidr            = var.vpc_cidr
-  public_subnet_cidr  = var.public_subnet_cidr
+  vpc_cidr             = var.vpc_cidr
+  public_subnet_cidr   = var.public_subnet_cidr
   private_subnet_cidrs = var.private_subnet_cidrs
-  availability_zones  = var.availability_zones
-  eks_cluster_name    = "${var.project_name}-cluster"
+  availability_zones   = var.availability_zones
+  eks_cluster_name     = "${var.project_name}-cluster"
 
   tags = var.tags
 }
@@ -43,8 +43,8 @@ module "storage" {
 module "eks" {
   source = "../../modules/eks-cluster"
 
-  cluster_name        = "${var.project_name}-cluster"
-  cluster_version     = var.eks_cluster_version
+  cluster_name       = "${var.project_name}-cluster"
+  cluster_version    = var.eks_cluster_version
   vpc_id             = module.vpc.vpc_id
   private_subnet_ids = module.vpc.private_subnet_ids
   node_instance_type = var.eks_node_instance_type
@@ -60,18 +60,18 @@ module "eks" {
 module "mongodb" {
   source = "../../modules/ec2-database"
 
-  project_name         = var.project_name
-  vpc_id              = module.vpc.vpc_id
-  public_subnet_id    = module.vpc.public_subnet_id
+  project_name          = var.project_name
+  vpc_id                = module.vpc.vpc_id
+  public_subnet_id      = module.vpc.public_subnet_id
   eks_security_group_id = module.eks.cluster_security_group_id
-  instance_type       = var.ec2_instance_type
-  key_pair_name      = var.key_pair_name
-  mongodb_version     = var.mongodb_version
-  mongodb_admin_user  = var.mongodb_admin_user
-  mongodb_admin_pass  = var.mongodb_admin_pass
-  mongodb_database    = var.mongodb_database
-  s3_backup_bucket    = module.storage.bucket_name
-  aws_region         = var.aws_region
+  instance_type         = var.ec2_instance_type
+  key_pair_name         = var.key_pair_name
+  mongodb_version       = var.mongodb_version
+  mongodb_admin_user    = var.mongodb_admin_user
+  mongodb_admin_pass    = var.mongodb_admin_pass
+  mongodb_database      = var.mongodb_database
+  s3_backup_bucket      = module.storage.bucket_name
+  aws_region            = var.aws_region
 
   tags = var.tags
 }
@@ -88,14 +88,14 @@ module "mongodb" {
 module "security" {
   source = "../../modules/security-controls"
 
-  project_name          = var.project_name
+  project_name           = var.project_name
   cloudtrail_bucket_name = "${var.project_name}-cloudtrail-${random_id.bucket_suffix.hex}"
   config_bucket_name     = "${var.project_name}-config-${random_id.bucket_suffix.hex}"
-  
+
   # Disable GuardDuty and Security Hub by default for Free Tier accounts
   # Enable them manually in AWS Console first if you want to use them
-  enable_guardduty   = false  # Set to true if you've enabled GuardDuty in AWS Console
-  enable_security_hub = false  # Set to true if you've enabled Security Hub in AWS Console
+  enable_guardduty    = false # Set to true if you've enabled GuardDuty in AWS Console
+  enable_security_hub = false # Set to true if you've enabled Security Hub in AWS Console
 
   tags = var.tags
 }

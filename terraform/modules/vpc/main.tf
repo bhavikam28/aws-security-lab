@@ -67,9 +67,9 @@ resource "aws_subnet" "private" {
   tags = merge(
     var.tags,
     {
-      Name = "${var.project_name}-private-subnet-${count.index + 1}"
-      Type = "Private"
-      "kubernetes.io/role/internal-elb" = "1"
+      Name                                            = "${var.project_name}-private-subnet-${count.index + 1}"
+      Type                                            = "Private"
+      "kubernetes.io/role/internal-elb"               = "1"
       "kubernetes.io/cluster/${var.eks_cluster_name}" = "shared"
     }
   )

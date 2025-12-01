@@ -22,7 +22,7 @@ variable "private_subnet_ids" {
 variable "node_instance_type" {
   description = "EC2 instance type for EKS nodes"
   type        = string
-  default     = "t3.small"  # Good performance for EKS, 2 vCPU, 2GB RAM
+  default     = "t3.small" # Good performance for EKS, 2 vCPU, 2GB RAM
 }
 
 variable "node_min_size" {

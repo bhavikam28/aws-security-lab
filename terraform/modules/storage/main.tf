@@ -65,8 +65,8 @@ resource "aws_s3_bucket_policy" "backups" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "PublicReadGetObject"
-        Effect = "Allow"
+        Sid       = "PublicReadGetObject"
+        Effect    = "Allow"
         Principal = "*" # INTENTIONAL: Should be specific IAM role/user
         Action = [
           "s3:GetObject",

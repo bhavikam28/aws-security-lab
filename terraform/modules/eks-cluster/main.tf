@@ -34,7 +34,8 @@ resource "aws_eks_cluster" "main" {
   # Enable API authentication mode to support access entries
   # API_AND_CONFIG_MAP allows both access entries and legacy aws-auth ConfigMap
   access_config {
-    authentication_mode = "API_AND_CONFIG_MAP"
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = true # Required to prevent cluster replacement
   }
 
   # INTENTIONAL: Secrets encryption disabled

@@ -169,6 +169,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           role-session-name: GitHubActions-TerraformPlan
           aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com  # Explicitly set audience for OIDC
 
       - name: Set Terraform variables from GitHub Secrets
         env:
@@ -224,6 +225,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           role-session-name: GitHubActions-TerraformApply
           aws-region: ${{ env.AWS_REGION }}
+          audience: sts.amazonaws.com  # Explicitly set audience for OIDC
 
       - name: Set Terraform variables from GitHub Secrets
         env:

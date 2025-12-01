@@ -19,12 +19,11 @@ jobs:
         with:
           terraform_version: 1.6.0
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: us-east-1
+      # NOTE: AWS credentials not needed for Terraform code scanning
+      # The scanners (Checkov, tfsec, Trivy) only need access to the Terraform files
+      # They don't need to connect to AWS to scan infrastructure code
+      # If you want to scan running infrastructure, you would need AWS credentials
+      # For this lab, we're only scanning the Terraform code itself
 
       # Traditional Scanners: Find individual misconfigurations
       # WIZ COMPARISON: Traditional scanners show:

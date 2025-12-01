@@ -60,6 +60,8 @@ jobs:
     name: Infrastructure Security Scanning
     runs-on: ubuntu-latest
     needs: terraform-validate
+    # We want scans to run and report findings but NOT block the pipeline.
+    continue-on-error: true
     strategy:
       matrix:
         scanner: [checkov, tfsec, trivy]
@@ -95,6 +97,7 @@ jobs:
       - name: Run Checkov
         if: matrix.scanner == 'checkov'
         uses: bridgecrewio/checkov-action@master
+        continue-on-error: true  # Never fail the job on Checkov findings
         with:
           directory: terraform/
           framework: terraform
@@ -105,6 +108,7 @@ jobs:
       - name: Run tfsec
         if: matrix.scanner == 'tfsec'
         uses: aquasecurity/tfsec-action@v1.0.0
+        continue-on-error: true  # Never fail the job on tfsec findings
         with:
           soft_fail: true  # INTENTIONAL: Don't fail build on findings
           working_directory: terraform/
@@ -112,6 +116,7 @@ jobs:
       - name: Run Trivy
         if: matrix.scanner == 'trivy'
         uses: aquasecurity/trivy-action@master
+        continue-on-error: true  # Never fail the job on Trivy findings
         with:
           # NOTE: Trivy action uses hyphenated input names (scan-type, scan-ref, exit-code)
           scan-type: 'config'

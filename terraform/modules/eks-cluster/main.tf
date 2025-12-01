@@ -274,11 +274,11 @@ data "aws_security_group" "cluster" {
 # EKS Access Entry for GitHub Actions IAM Role
 # Grants the GitHub Actions role permission to authenticate to the cluster
 resource "aws_eks_access_entry" "github_actions" {
-  count        = var.github_actions_role_arn != "" ? 1 : 0
-  cluster_name = aws_eks_cluster.main.name
-  principal_arn = var.github_actions_role_arn
+  count             = var.github_actions_role_arn != "" ? 1 : 0
+  cluster_name      = aws_eks_cluster.main.name
+  principal_arn     = var.github_actions_role_arn
   kubernetes_groups = []
-  type = "STANDARD"
+  type              = "STANDARD"
 
   depends_on = [aws_eks_cluster.main]
 }

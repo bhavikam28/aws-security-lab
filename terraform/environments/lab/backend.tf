@@ -3,9 +3,9 @@
 
 terraform {
   backend "s3" {
-    bucket = "awssecuritylab-terraform-state-bhavikamantri"
-    key    = "lab/terraform.tfstate"
-    region = "us-east-1"
+    bucket  = "awssecuritylab-terraform-state-bhavikamantri"
+    key     = "lab/terraform.tfstate"
+    region  = "us-east-1"
     encrypt = true
   }
 }

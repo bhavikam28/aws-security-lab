@@ -12,7 +12,7 @@ on:
       - main
     paths:
       - 'application/**'
-  workflow_dispatch:
+  workflow_dispatch:  # Can be manually triggered from GitHub Actions UI
 
 env:
   AWS_REGION: us-east-1

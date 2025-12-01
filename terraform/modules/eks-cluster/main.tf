@@ -263,12 +263,10 @@ resource "aws_security_group" "node_group" {
 }
 
 # OIDC Provider for IRSA (IAM Roles for Service Accounts)
-resource "aws_iam_openid_connect_provider" "cluster" {
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["9e99a48a9960b14926bb7f3b02e22da2b0ab7280"]
-  url             = aws_eks_cluster.main.identity[0].oidc[0].issuer
-
-  tags = var.tags
+# Note: EKS automatically creates this, so we use a data source to reference it
+# instead of managing it as a resource to avoid delete permission issues
+data "aws_iam_openid_connect_provider" "cluster" {
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
 }
 
 # Security Group for EKS Cluster

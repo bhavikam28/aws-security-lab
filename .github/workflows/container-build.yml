@@ -196,34 +196,78 @@ jobs:
           ROLE_ARN=$(echo "$CURRENT_ARN" | sed 's/:assumed-role.*/:role\/GitHubActions-TerraformRole/')
           echo "GitHub Actions Role ARN: $ROLE_ARN"
           
+          # Check cluster authentication mode
+          AUTH_MODE=$(aws eks describe-cluster \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'cluster.accessConfig.authenticationMode' \
+            --output text 2>/dev/null || echo "CONFIG_MAP")
+          
+          echo "Cluster authentication mode: $AUTH_MODE"
+          
+          if [ "$AUTH_MODE" != "API" ] && [ "$AUTH_MODE" != "API_AND_CONFIG_MAP" ]; then
+            echo "⚠️  WARNING: Cluster authentication mode is $AUTH_MODE"
+            echo "⚠️  Access entries require API or API_AND_CONFIG_MAP mode"
+            echo "⚠️  Waiting for Terraform to update authentication mode..."
+            echo "⚠️  This may take a few minutes. If this persists, run Terraform apply first."
+          fi
+          
           # Check if access entry already exists
           if aws eks describe-access-entry \
             --cluster-name aws-security-lab-cluster \
             --principal-arn "$ROLE_ARN" \
             --region ${{ env.AWS_REGION }} &>/dev/null; then
             echo "✓ EKS access entry already exists"
-          else
-            echo "Creating EKS access entry..."
-            # Create access entry
-            aws eks create-access-entry \
+            
+            # Verify policy is associated
+            if aws eks list-associated-access-policies \
               --cluster-name aws-security-lab-cluster \
               --principal-arn "$ROLE_ARN" \
-              --type STANDARD \
-              --region ${{ env.AWS_REGION }} || {
-              echo "⚠️  Failed to create access entry (may already exist or need different permissions)"
-            }
+              --region ${{ env.AWS_REGION }} \
+              --query 'associatedAccessPolicies[?policyArn==`arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy`]' \
+              --output text | grep -q "AmazonEKSClusterAdminPolicy"; then
+              echo "✓ Cluster admin policy already associated"
+            else
+              echo "Associating cluster admin policy..."
+              aws eks associate-access-policy \
+                --cluster-name aws-security-lab-cluster \
+                --principal-arn "$ROLE_ARN" \
+                --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+                --access-scope type=cluster \
+                --region ${{ env.AWS_REGION }} && echo "✓ Policy associated" || echo "⚠️  Failed to associate policy"
+            fi
+          else
+            echo "Creating EKS access entry..."
+            # Create access entry with retry
+            for i in {1..3}; do
+              if aws eks create-access-entry \
+                --cluster-name aws-security-lab-cluster \
+                --principal-arn "$ROLE_ARN" \
+                --type STANDARD \
+                --region ${{ env.AWS_REGION }} 2>&1; then
+                echo "✓ Access entry created"
+                break
+              else
+                if [ $i -eq 3 ]; then
+                  echo "❌ ERROR: Failed to create access entry after 3 attempts"
+                  echo "⚠️  Make sure Terraform has updated cluster authentication mode to API_AND_CONFIG_MAP"
+                  exit 1
+                fi
+                echo "⚠️  Attempt $i failed, retrying in 5 seconds..."
+                sleep 5
+              fi
+            done
             
             # Associate cluster admin policy
+            echo "Associating cluster admin policy..."
             aws eks associate-access-policy \
               --cluster-name aws-security-lab-cluster \
               --principal-arn "$ROLE_ARN" \
               --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
               --access-scope type=cluster \
-              --region ${{ env.AWS_REGION }} || {
-              echo "⚠️  Failed to associate policy (may already be associated)"
+              --region ${{ env.AWS_REGION }} && echo "✓ Policy associated" || {
+              echo "⚠️  Failed to associate policy, but continuing..."
             }
-            
-            echo "✓ EKS access entry created and policy associated"
           fi
 
       - name: Configure kubectl for EKS

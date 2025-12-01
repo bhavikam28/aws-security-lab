@@ -207,9 +207,9 @@ jobs:
       id-token: write  # Required for OIDC authentication
       contents: read   # Required to checkout code
     environment:
-      name: production
-      # INTENTIONAL: Manual approval required
-      # This should be configured in GitHub repository settings
+      name: lab
+      # INTENTIONAL: Manual approval can be configured in GitHub repository settings
+      # This matches the Terraform environment: terraform/environments/lab/
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -244,6 +244,18 @@ jobs:
       - name: Terraform Init
         working-directory: terraform/environments/lab
         run: terraform init
+
+      - name: Show Terraform Plan Summary
+        working-directory: terraform/environments/lab
+        run: |
+          echo "=== TERRAFORM PLAN SUMMARY ==="
+          terraform show -json tfplan | jq -r '
+            .resource_changes[] | 
+            select(.change.actions[] != "no-op") |
+            "\(.change.actions | join(",")): \(.address)"
+          ' || terraform show tfplan | head -50
+          echo ""
+          echo "⚠️  Review the plan above before applying"
 
       - name: Terraform Apply
         working-directory: terraform/environments/lab

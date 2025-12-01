@@ -191,10 +191,15 @@ jobs:
 
       - name: Ensure EKS Access Entry for GitHub Actions Role
         run: |
-          # Get the current IAM role ARN (extract base role ARN from assumed role)
-          CURRENT_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
-          ROLE_ARN=$(echo "$CURRENT_ARN" | sed 's/:assumed-role.*/:role\/GitHubActions-TerraformRole/')
+          # Use the same role ARN that Terraform used
+          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
           echo "GitHub Actions Role ARN: $ROLE_ARN"
+          
+          # List all access entries to see what exists
+          echo "Checking existing access entries..."
+          aws eks list-access-entries \
+            --cluster-name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} || echo "⚠️  Failed to list access entries (may need permissions)"
           
           # Check cluster authentication mode
           AUTH_MODE=$(aws eks describe-cluster \
@@ -212,12 +217,18 @@ jobs:
             echo "⚠️  This may take a few minutes. If this persists, run Terraform apply first."
           fi
           
-          # Check if access entry already exists
+          # Check if access entry already exists (created by Terraform)
           if aws eks describe-access-entry \
             --cluster-name aws-security-lab-cluster \
             --principal-arn "$ROLE_ARN" \
             --region ${{ env.AWS_REGION }} &>/dev/null; then
-            echo "✓ EKS access entry already exists"
+            echo "✓ EKS access entry already exists (created by Terraform)"
+            
+            # Show access entry details
+            aws eks describe-access-entry \
+              --cluster-name aws-security-lab-cluster \
+              --principal-arn "$ROLE_ARN" \
+              --region ${{ env.AWS_REGION }} || echo "⚠️  Could not describe access entry"
             
             # Verify policy is associated
             if aws eks list-associated-access-policies \

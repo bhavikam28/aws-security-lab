@@ -54,3 +54,9 @@ variable "tags" {
   default     = {}
 }
 
+variable "github_actions_role_arn" {
+  description = "ARN of the GitHub Actions IAM role for EKS cluster access (optional)"
+  type        = string
+  default     = ""
+}
+

@@ -181,6 +181,7 @@ jobs:
           # 🔒 Sensitive variables from GitHub Secrets
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
+          TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
         run: |
           echo "✓ Terraform variables loaded from GitHub Secrets"
           echo "✓ Using OIDC for AWS authentication (no access keys stored)"
@@ -195,6 +196,7 @@ jobs:
           # Pass secrets to Terraform via TF_VAR_ prefix
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
+          TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
         run: terraform plan -out=tfplan
 
       - name: Upload Terraform Plan
@@ -237,6 +239,7 @@ jobs:
           # 🔒 Sensitive variables from GitHub Secrets
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
+          TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
         run: |
           echo "✓ Terraform variables loaded from GitHub Secrets"
 
@@ -268,6 +271,7 @@ jobs:
           # Pass secrets to Terraform via TF_VAR_ prefix
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
+          TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
         run: terraform apply -auto-approve tfplan
 
       - name: Output Terraform outputs

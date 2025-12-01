@@ -112,6 +112,12 @@ variable "ecr_repository_name" {
   default     = "wiz-todo-app"
 }
 
+variable "github_actions_role_arn" {
+  description = "ARN of the GitHub Actions IAM role for EKS cluster access (optional)"
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "Common tags for all resources"
   type        = map(string)

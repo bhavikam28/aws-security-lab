@@ -271,3 +271,30 @@ data "aws_security_group" "cluster" {
   id = aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
 }
 
+# EKS Access Entry for GitHub Actions IAM Role
+# Grants the GitHub Actions role permission to authenticate to the cluster
+resource "aws_eks_access_entry" "github_actions" {
+  count        = var.github_actions_role_arn != "" ? 1 : 0
+  cluster_name = aws_eks_cluster.main.name
+  principal_arn = var.github_actions_role_arn
+  kubernetes_groups = []
+  type = "STANDARD"
+
+  depends_on = [aws_eks_cluster.main]
+}
+
+# Associate access policy with the access entry
+# Grants cluster admin access to the GitHub Actions role
+resource "aws_eks_access_policy_association" "github_actions" {
+  count         = var.github_actions_role_arn != "" ? 1 : 0
+  cluster_name  = aws_eks_cluster.main.name
+  principal_arn = var.github_actions_role_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+  access_scope {
+    type       = "cluster"
+    namespaces = []
+  }
+
+  depends_on = [aws_eks_access_entry.github_actions]
+}
+

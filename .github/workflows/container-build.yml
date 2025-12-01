@@ -162,7 +162,8 @@ jobs:
 
       - name: Verify wizexercise.txt in image
         run: |
-          docker run --rm ${{ env.ECR_REPOSITORY }}:${{ github.sha }} cat /app/wizexercise.txt || exit 1
+          # Override entrypoint to just run cat, don't start the application
+          docker run --rm --entrypoint cat ${{ env.ECR_REPOSITORY }}:${{ github.sha }} /app/wizexercise.txt || exit 1
           echo "✓ wizexercise.txt verified in container image"
 
   deploy-to-eks:

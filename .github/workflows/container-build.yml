@@ -102,6 +102,7 @@ jobs:
           grype $ECR_REPOSITORY:${{ github.sha }} --output sarif --file grype-results.sarif || echo "Grype scan completed with findings (non-blocking)"
 
       - name: Run Snyk container scan
+        if: ${{ secrets.SNYK_TOKEN }}
         uses: snyk/actions/docker@master
         continue-on-error: true  # INTENTIONAL: Don't fail on findings
         env:
@@ -206,10 +207,27 @@ jobs:
           echo "ECR_REGISTRY=$ECR_REGISTRY" >> $GITHUB_OUTPUT
           echo "ECR_URL=$ECR_REGISTRY/${{ env.ECR_REPOSITORY }}" >> $GITHUB_OUTPUT
 
-      - name: Update deployment with new image
+      - name: Get MongoDB IP from Terraform outputs
+        id: mongodb-ip
+        run: |
+          # Get MongoDB private IP from Terraform state (via AWS CLI)
+          MONGODB_IP=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=aws-security-lab-mongodb" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[0].Instances[0].PrivateIpAddress' \
+            --output text \
+            --region ${{ env.AWS_REGION }})
+          echo "MONGODB_IP=$MONGODB_IP" >> $GITHUB_OUTPUT
+          echo "✓ MongoDB IP: $MONGODB_IP"
+
+      - name: Update Kubernetes manifests
         working-directory: kubernetes/manifests
         run: |
+          # Update ECR repository URL in deployment
           sed -i "s|PLACEHOLDER_ECR_REPO_URL|${{ steps.ecr-registry.outputs.ECR_URL }}|g" deployment.yaml
+          # Update MongoDB IP in secret
+          sed -i "s|mongodb://appuser:AppPassword123!@[0-9.]*:27017|mongodb://appuser:AppPassword123!@${{ steps.mongodb-ip.outputs.MONGODB_IP }}:27017|g" secret.yaml
+          echo "✓ Updated deployment.yaml with ECR URL"
+          echo "✓ Updated secret.yaml with MongoDB IP: ${{ steps.mongodb-ip.outputs.MONGODB_IP }}"
 
       - name: Deploy to Kubernetes
         working-directory: kubernetes/manifests

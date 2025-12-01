@@ -10,7 +10,9 @@ FROM golang:1.19-alpine AS builder
 WORKDIR /build
 
 # Copy go mod files first for better caching
-COPY src/go.mod src/go.sum ./
+COPY src/go.mod src/go.sum* ./
+# Ensure go.sum is complete (regenerate if missing entries or out of sync)
+RUN go mod tidy
 RUN go mod download
 
 # Copy source code

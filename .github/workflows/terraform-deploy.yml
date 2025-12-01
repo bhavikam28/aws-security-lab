@@ -1,4 +1,6 @@
 name: Terraform Infrastructure Deployment
+# Triggered workflow run after AWS_ROLE_ARN secret update
+# Trigger workflow after AWS_ROLE_ARN secret update
 
 on:
   push:

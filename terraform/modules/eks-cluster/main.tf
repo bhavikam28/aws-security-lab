@@ -63,6 +63,11 @@ resource "aws_eks_cluster" "main" {
     aws_iam_role_policy_attachment.cluster_AmazonEKSVPCResourceController,
   ]
 
+  # Prevent accidental destruction of the cluster
+  lifecycle {
+    prevent_destroy = true
+  }
+
   tags = merge(
     var.tags,
     {

@@ -266,24 +266,53 @@ jobs:
           echo "⚠️  Review the plan above before applying"
 
       - name: Remove OIDC Provider from State (if exists)
+        id: remove-oidc
         working-directory: terraform/environments/lab
         run: |
           # Remove the old OIDC provider resource from state if it exists
           # This is safe because EKS creates it automatically and we now use a data source
-          terraform state rm module.eks.aws_iam_openid_connect_provider.cluster 2>/dev/null || {
+          # This only needs to run once - after first successful apply, it does nothing
+          if terraform state rm module.eks.aws_iam_openid_connect_provider.cluster 2>/dev/null; then
+            echo "Removed OIDC provider from state - plan file is now stale"
+            echo "state_changed=true" >> $GITHUB_OUTPUT
+          else
             echo "OIDC provider not in state (already removed or never existed)"
-          }
+            echo "state_changed=false" >> $GITHUB_OUTPUT
+          fi
 
-      - name: Regenerate Terraform Plan (after state change)
+      - name: Check Plan for Destructive Changes
+        id: check-plan
         working-directory: terraform/environments/lab
         env:
-          # Pass secrets to Terraform via TF_VAR_ prefix
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
           TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
         run: |
-          # Regenerate plan after state change
-          terraform plan -out=tfplan
+          # Check if plan contains any destroy operations (safety check)
+          if [ -f tfplan ]; then
+            DESTROY_COUNT=$(terraform show -json tfplan 2>/dev/null | jq -r '.resource_changes[] | select(.change.actions[] == "delete") | .address' | wc -l || echo "0")
+            if [ "$DESTROY_COUNT" -gt 0 ]; then
+              echo "⚠️  WARNING: Plan contains $DESTROY_COUNT resource(s) to be destroyed:"
+              terraform show -json tfplan 2>/dev/null | jq -r '.resource_changes[] | select(.change.actions[] == "delete") | "  - \(.address)"' || echo "  (Unable to parse plan)"
+              echo ""
+              echo "⚠️  This is likely a stale plan. Regenerating..."
+              terraform plan -out=tfplan
+              echo "regenerate=true" >> $GITHUB_OUTPUT
+            else
+              echo "✓ Plan is safe (no destroy operations)"
+              echo "regenerate=false" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "No plan file found, will create during apply"
+            echo "regenerate=false" >> $GITHUB_OUTPUT
+          fi
+          
+          # Also regenerate if state was changed
+          if [ "${{ steps.remove-oidc.outputs.state_changed }}" == "true" ]; then
+            echo "State was changed, regenerating plan..."
+            terraform plan -out=tfplan
+            echo "regenerate=true" >> $GITHUB_OUTPUT
+          fi
 
       - name: Terraform Apply
         working-directory: terraform/environments/lab
@@ -292,7 +321,15 @@ jobs:
           TF_VAR_mongodb_admin_pass: ${{ secrets.TF_VAR_MONGODB_ADMIN_PASS }}
           TF_VAR_key_pair_name: ${{ secrets.TF_VAR_KEY_PAIR_NAME }}
           TF_VAR_github_actions_role_arn: ${{ secrets.AWS_ROLE_ARN }}
-        run: terraform apply -auto-approve tfplan
+        run: |
+          # Use the saved plan if it exists and is valid, otherwise create and apply a new plan
+          if [ -f tfplan ] && terraform show tfplan &>/dev/null; then
+            echo "Using saved plan file"
+            terraform apply -auto-approve tfplan
+          else
+            echo "No valid plan file found, creating and applying new plan"
+            terraform apply -auto-approve
+          fi
 
       - name: Output Terraform outputs
         working-directory: terraform/environments/lab

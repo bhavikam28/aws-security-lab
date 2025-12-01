@@ -191,10 +191,48 @@ jobs:
 
       - name: Configure kubectl for EKS
         run: |
-          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
-          # Verify kubectl can connect to cluster
-          kubectl cluster-info || echo "⚠️  Warning: Could not connect to cluster"
-          kubectl get nodes || echo "⚠️  Warning: Could not list nodes"
+          # Verify AWS credentials are available
+          echo "Verifying AWS credentials..."
+          aws sts get-caller-identity || {
+            echo "❌ ERROR: AWS credentials not available"
+            exit 1
+          }
+          
+          # Update kubeconfig with EKS cluster
+          echo "Configuring kubectl for EKS cluster..."
+          mkdir -p ~/.kube
+          aws eks update-kubeconfig \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} || {
+            echo "❌ ERROR: Failed to configure kubectl"
+            echo "⚠️  The IAM role needs eks:DescribeCluster permission"
+            exit 1
+          }
+          
+          # Verify kubeconfig was created and show context
+          if [ ! -f ~/.kube/config ]; then
+            echo "❌ ERROR: kubeconfig file not found"
+            exit 1
+          fi
+          
+          echo "Current kubectl context:"
+          kubectl config current-context || echo "⚠️  No context set"
+          
+          # Verify kubectl can authenticate and connect
+          echo "Testing kubectl connection..."
+          kubectl cluster-info --request-timeout=10s || {
+            echo "❌ ERROR: kubectl cannot authenticate to cluster"
+            echo "⚠️  Debugging info:"
+            echo "AWS Identity:"
+            aws sts get-caller-identity
+            echo "Kubeconfig context:"
+            kubectl config view --minify
+            echo "⚠️  Check IAM role has eks:DescribeCluster and eks:ListClusters permissions"
+            exit 1
+          }
+          
+          echo "✓ kubectl authentication successful"
+          kubectl get nodes --no-headers | head -1 || echo "⚠️  Warning: Could not list nodes"
 
       - name: Verify AWS Load Balancer Controller
         run: |

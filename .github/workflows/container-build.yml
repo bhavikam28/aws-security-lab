@@ -26,6 +26,7 @@ jobs:
       id-token: write  # Required for OIDC authentication
       contents: read   # Required to checkout code
       security-events: write  # Required to upload SARIF results to code scanning
+      actions: read  # Required for CodeQL action to access workflow run info
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -145,6 +146,7 @@ jobs:
       - name: Upload SARIF results
         uses: github/codeql-action/upload-sarif@v3
         if: always()
+        continue-on-error: true  # Don't fail workflow if SARIF upload has issues
         with:
           sarif_file: trivy-image-results.sarif
 

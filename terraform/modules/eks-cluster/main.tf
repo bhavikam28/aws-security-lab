@@ -31,6 +31,12 @@ resource "aws_eks_cluster" "main" {
     public_access_cidrs = ["0.0.0.0/0"] # Should be restricted
   }
 
+  # Enable API authentication mode to support access entries
+  # API_AND_CONFIG_MAP allows both access entries and legacy aws-auth ConfigMap
+  access_config {
+    authentication_mode = "API_AND_CONFIG_MAP"
+  }
+
   # INTENTIONAL: Secrets encryption disabled
   # Should use KMS encryption for etcd
   # encryption_config {

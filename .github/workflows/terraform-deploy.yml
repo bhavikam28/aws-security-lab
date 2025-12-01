@@ -179,6 +179,13 @@ jobs:
         run: |
           echo "✓ Terraform variables loaded from GitHub Secrets"
           echo "✓ Using OIDC for AWS authentication (no access keys stored)"
+          # Debug: Verify key pair name is set (value will be masked)
+          if [ -z "$TF_VAR_key_pair_name" ]; then
+            echo "❌ ERROR: TF_VAR_key_pair_name is empty!"
+            exit 1
+          else
+            echo "✓ Key pair name is set (length: ${#TF_VAR_key_pair_name} characters)"
+          fi
 
       - name: Terraform Init
         working-directory: terraform/environments/lab
@@ -226,6 +233,19 @@ jobs:
           role-session-name: GitHubActions-TerraformApply
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com  # Explicitly set audience for OIDC
+
+      - name: Verify Key Pair exists in AWS
+        run: |
+          KEY_PAIR_NAME="${{ secrets.TF_VAR_key_pair_name }}"
+          echo "Checking if key pair '$KEY_PAIR_NAME' exists in region ${{ env.AWS_REGION }}..."
+          if aws ec2 describe-key-pairs --key-names "$KEY_PAIR_NAME" --region ${{ env.AWS_REGION }} 2>/dev/null; then
+            echo "✓ Key pair '$KEY_PAIR_NAME' found in ${{ env.AWS_REGION }}"
+          else
+            echo "❌ ERROR: Key pair '$KEY_PAIR_NAME' NOT found in ${{ env.AWS_REGION }}"
+            echo "Available key pairs in ${{ env.AWS_REGION }}:"
+            aws ec2 describe-key-pairs --region ${{ env.AWS_REGION }} --query 'KeyPairs[*].KeyName' --output table || true
+            exit 1
+          fi
 
       - name: Set Terraform variables from GitHub Secrets
         env:

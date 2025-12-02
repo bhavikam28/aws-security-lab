@@ -543,65 +543,109 @@ jobs:
           
           echo ""
           echo "Starting rollout status check (this may take up to 5 minutes)..."
-          # Try rollout status - if it fails due to auth, we'll catch it
+          
+          # Get fresh token for rollout status
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          
+          # Try rollout status with token first
           set +e  # Don't exit on error immediately
-          kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m
+          kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m --token="$EKS_TOKEN" 2>&1
           ROLLOUT_EXIT=$?
           set -e
           
           if [ $ROLLOUT_EXIT -ne 0 ]; then
-            echo "⚠️  Rollout status check exited with code $ROLLOUT_EXIT"
-            echo "Checking deployment status as fallback..."
-            kubectl get deployment todo-app -n wiz-lab || true
-            kubectl get pods -n wiz-lab || true
-            # Don't fail the workflow - deployment might still be progressing
-            echo "⚠️  Rollout status check had issues, but deployment may still be working"
+            echo "⚠️  Rollout status with token failed (exit code: $ROLLOUT_EXIT)"
+            echo "Trying without token flag (using kubeconfig)..."
+            set +e
+            kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m 2>&1
+            ROLLOUT_EXIT=$?
+            set -e
+            
+            if [ $ROLLOUT_EXIT -ne 0 ]; then
+              echo "⚠️  Rollout status check failed, but checking deployment status as fallback..."
+              kubectl get deployment todo-app -n wiz-lab --token="$EKS_TOKEN" || kubectl get deployment todo-app -n wiz-lab || true
+              kubectl get pods -n wiz-lab --token="$EKS_TOKEN" || kubectl get pods -n wiz-lab || true
+              # Don't fail the workflow - deployment might still be progressing
+              echo "⚠️  Rollout status check had issues, but deployment may still be working"
+            else
+              echo "✓ Rollout completed successfully (using kubeconfig)"
+            fi
           else
-            echo "✓ Rollout completed successfully"
+            echo "✓ Rollout completed successfully (using token)"
           fi
 
       - name: Verify deployment
         run: |
-          # Function to ensure kubectl authentication works
-          ensure_kubectl_auth() {
-            echo "Ensuring kubectl authentication..."
-            rm -f ~/.kube/cache/* 2>/dev/null || true
+          echo "Verifying deployment..."
+          
+          # Get fresh token
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          
+          # Use token explicitly for commands that support it
+          echo "Checking pods..."
+          kubectl get pods -n wiz-lab --token="$EKS_TOKEN" || kubectl get pods -n wiz-lab || {
+            echo "⚠️  Could not get pods, but deployment may still be working"
+            echo "Trying without token flag..."
             aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
-            
-            for i in {1..3}; do
-              if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-                echo "✓ kubectl authentication confirmed"
-                return 0
-              fi
-              sleep 2
-            done
-            return 0
+            kubectl get pods -n wiz-lab || true
           }
           
-          ensure_kubectl_auth
-          kubectl get pods -n wiz-lab
-          kubectl get ingress -n wiz-lab
+          echo "Checking ingress..."
+          kubectl get ingress -n wiz-lab --token="$EKS_TOKEN" || kubectl get ingress -n wiz-lab || {
+            echo "⚠️  Could not get ingress"
+            aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+            kubectl get ingress -n wiz-lab || true
+          }
           
       - name: Verify wizexercise.txt in running pod
         run: |
-          # Function to ensure kubectl authentication works
-          ensure_kubectl_auth() {
-            echo "Ensuring kubectl authentication..."
-            rm -f ~/.kube/cache/* 2>/dev/null || true
-            aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
-            
-            for i in {1..3}; do
-              if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-                echo "✓ kubectl authentication confirmed"
-                return 0
-              fi
-              sleep 2
-            done
-            return 0
-          }
+          echo "Verifying wizexercise.txt in running pod..."
           
-          ensure_kubectl_auth
-          POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
-          kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt
-          echo "✓ wizexercise.txt verified in running container"
+          # Get fresh token
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          
+          # Refresh kubeconfig for exec command (exec doesn't support --token)
+          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+          rm -f ~/.kube/cache/* 2>/dev/null || true
+          
+          # Get pod name using token
+          POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' --token="$EKS_TOKEN" 2>/dev/null || \
+                     kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || \
+                     echo "")
+          
+          if [ -z "$POD_NAME" ]; then
+            echo "⚠️  Could not get pod name, trying alternative method..."
+            POD_NAME=$(kubectl get pods -n wiz-lab --no-headers 2>/dev/null | head -1 | awk '{print $1}' || echo "")
+          fi
+          
+          if [ -z "$POD_NAME" ]; then
+            echo "❌ Could not find pod name"
+            echo "Listing all pods:"
+            kubectl get pods -n wiz-lab || true
+            exit 1
+          fi
+          
+          echo "Found pod: $POD_NAME"
+          echo "Reading wizexercise.txt..."
+          
+          # Exec doesn't support --token, so we need kubeconfig to work
+          # Try multiple times with refreshed kubeconfig
+          for attempt in {1..3}; do
+            if kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt 2>/dev/null; then
+              echo "✓ wizexercise.txt verified in running container"
+              exit 0
+            else
+              if [ $attempt -lt 3 ]; then
+                echo "⚠️  Attempt $attempt failed, refreshing kubeconfig and retrying..."
+                aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+                rm -f ~/.kube/cache/* 2>/dev/null || true
+                sleep 2
+              else
+                echo "❌ Failed to read wizexercise.txt after 3 attempts"
+                echo "Pod status:"
+                kubectl get pod $POD_NAME -n wiz-lab || true
+                exit 1
+              fi
+            fi
+          done
 

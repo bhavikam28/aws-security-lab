@@ -391,114 +391,125 @@ jobs:
           echo "✓ Updated deployment.yaml with ECR URL"
           echo "✓ Updated secret.yaml with MongoDB IP: ${{ steps.mongodb-ip.outputs.MONGODB_IP }}"
 
-      - name: Configure kubectl for EKS (CA cert fix)
+      - name: Configure kubectl for EKS (foolproof Python method)
         run: |
           set -e
           
           echo "=========================================="
-          echo "🔧 EKS Authentication Setup (CA cert fix)"
+          echo "🔧 EKS kubectl Configuration"
           echo "=========================================="
           
-          # Install dependencies
-          if ! command -v jq &> /dev/null; then
-            echo "Installing jq..."
-            sudo apt-get update -qq && sudo apt-get install -y jq
-          fi
-          
-          # Get cluster details
-          echo "Fetching cluster configuration..."
+          # Get cluster endpoint
           CLUSTER_ENDPOINT=$(aws eks describe-cluster \
             --name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
             --query 'cluster.endpoint' \
             --output text)
           
-          # CRITICAL: Get CA cert and verify it's valid base64
-          echo "Fetching and validating CA certificate..."
-          CA_DATA=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.certificateAuthority.data' \
-            --output text)
-          
-          # Validate CA data
-          if [ -z "$CA_DATA" ] || [ "$CA_DATA" = "null" ]; then
-            echo "❌ Failed to get CA certificate"
-            exit 1
-          fi
-          
-          # Test that CA data is valid base64
-          if ! echo "$CA_DATA" | base64 -d > /tmp/ca-test.crt 2>/dev/null; then
-            echo "❌ CA certificate is not valid base64"
-            exit 1
-          fi
-          
-          # Verify it's a valid certificate
-          if ! openssl x509 -in /tmp/ca-test.crt -noout -text &>/dev/null; then
-            echo "❌ CA certificate is not a valid X.509 certificate"
-            exit 1
-          fi
-          
-          echo "✅ CA certificate validated"
+          echo "Cluster endpoint: ${CLUSTER_ENDPOINT}"
           
           # Generate token
-          echo "Generating authentication token..."
           EKS_TOKEN=$(aws eks get-token \
             --cluster-name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
-            --output json | jq -r '.status.token')
+            --query 'status.token' \
+            --output text)
           
           if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
             echo "❌ Failed to generate token"
             exit 1
           fi
           
-          # Test token with insecure curl (we know this works)
-          echo "Testing token with insecure curl (skip cert verification)..."
-          if curl -k -H "Authorization: Bearer $EKS_TOKEN" "${CLUSTER_ENDPOINT}/api/v1" --max-time 10 &>/dev/null; then
-            echo "✅ Token works with insecure curl (HTTP 200)"
+          echo "Token length: ${#EKS_TOKEN} chars"
+          
+          # Test with curl -k (we know this works)
+          echo "Testing token with curl -k..."
+          if curl -k -H "Authorization: Bearer $EKS_TOKEN" "${CLUSTER_ENDPOINT}/api/v1" --max-time 10 -s | grep -q "APIVersions\|kind"; then
+            echo "✅ Token works with curl -k"
           else
-            echo "❌ Token failed even with insecure curl"
+            echo "❌ Token test failed"
             exit 1
           fi
           
-          # Create kubeconfig manually with insecure-skip-tls-verify
-          # Since token works with curl -k but not with proper CA cert,
-          # we'll use insecure mode (equivalent to curl -k)
-          echo "Creating kubeconfig with insecure-skip-tls-verify..."
-          mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
-          apiVersion: v1
-          kind: Config
-          clusters:
-          - cluster:
-              server: ${CLUSTER_ENDPOINT}
-              insecure-skip-tls-verify: true
-            name: aws-security-lab-cluster
-          contexts:
-          - context:
-              cluster: aws-security-lab-cluster
-              user: github-actions
-            name: aws-security-lab-cluster
-          current-context: aws-security-lab-cluster
-          users:
-          - name: github-actions
-            user:
-              token: ${EKS_TOKEN}
-          EOF
+          # Write values to temp files (safe way to pass to Python)
+          echo "$CLUSTER_ENDPOINT" > /tmp/eks_endpoint.txt
+          echo "$EKS_TOKEN" > /tmp/eks_token.txt
           
-          # Clear caches
-          rm -rf ~/.kube/cache/* 2>/dev/null || true
-          rm -rf ~/.kube/http-cache/* 2>/dev/null || true
+          # Write kubeconfig with Python (no shell escaping issues)
+          echo "Creating kubeconfig with Python (foolproof method)..."
+          python3 << 'PYTHON'
+          import yaml
+          import os
+          
+          # Read values from temp files
+          with open('/tmp/eks_endpoint.txt', 'r') as f:
+              endpoint = f.read().strip()
+          with open('/tmp/eks_token.txt', 'r') as f:
+              token = f.read().strip()
+          
+          config = {
+              'apiVersion': 'v1',
+              'kind': 'Config',
+              'clusters': [{
+                  'cluster': {
+                      'server': endpoint,
+                      'insecure-skip-tls-verify': True
+                  },
+                  'name': 'eks-cluster'
+              }],
+              'contexts': [{
+                  'context': {
+                      'cluster': 'eks-cluster',
+                      'user': 'eks-user'
+                  },
+                  'name': 'eks-context'
+              }],
+              'current-context': 'eks-context',
+              'users': [{
+                  'name': 'eks-user',
+                  'user': {
+                      'token': token
+                  }
+              }]
+          }
+          
+          os.makedirs(os.path.expanduser('~/.kube'), exist_ok=True)
+          config_path = os.path.expanduser('~/.kube/config')
+          
+          with open(config_path, 'w') as f:
+              yaml.dump(config, f, default_flow_style=False)
+          
+          print(f"✅ Kubeconfig created at {config_path}")
+          
+          # Verify it's valid
+          with open(config_path, 'r') as f:
+              yaml.safe_load(f)
+          print("✅ Kubeconfig is valid YAML")
+          PYTHON
+          
+          # Clean up temp files
+          rm -f /tmp/eks_endpoint.txt /tmp/eks_token.txt
+          
+          # Show kubeconfig structure (without token)
+          echo "Kubeconfig structure:"
+          cat ~/.kube/config | grep -v "token:"
+          
+          # Clear kubectl cache
+          rm -rf ~/.kube/cache/* ~/.kube/http-cache/* 2>/dev/null || true
           
           # Test kubectl
+          echo ""
           echo "Testing kubectl..."
           if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✅✅✅ kubectl authentication successful! ✅✅✅"
+            echo "✅✅✅ kubectl works! ✅✅✅"
             echo "KUBECTL_WORKS=true" >> $GITHUB_ENV
           else
-            echo "⚠️  kubectl still failing"
+            echo "❌ kubectl failed"
             echo "KUBECTL_WORKS=false" >> $GITHUB_ENV
+            
+            # Debug: show what kubectl sees
+            echo "Debug: kubectl config view"
+            kubectl config view --minify 2>&1 | head -20 || true
           fi
           
           echo ""

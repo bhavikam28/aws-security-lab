@@ -578,6 +578,9 @@ jobs:
             echo ""
             echo "Applying $file..."
             
+            # Export file path for Python
+            export MANIFEST_FILE="$file"
+            
             python3 << 'PYTHON'
           import sys
           import os
@@ -589,13 +592,25 @@ jobs:
           # Suppress SSL warnings since we're using insecure
           requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
           
-          file = sys.argv[1]
+          file = os.environ.get('MANIFEST_FILE')
+          if not file:
+              print("❌ Error: MANIFEST_FILE environment variable not set")
+              sys.exit(1)
+          
           endpoint = os.environ['ENDPOINT']
           token = os.environ['TOKEN']
           
           # Read manifest
+          if not os.path.exists(file):
+              print(f"❌ Error: File not found: {file}")
+              sys.exit(1)
+          
           with open(file, 'r') as f:
               manifest = yaml.safe_load(f)
+          
+          if not manifest:
+              print(f"❌ Error: Failed to parse YAML from {file}")
+              sys.exit(1)
           
           # Extract metadata
           api_version = manifest['apiVersion']

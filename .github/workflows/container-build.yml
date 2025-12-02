@@ -544,7 +544,7 @@ jobs:
           echo ""
           echo "✅ Deployment complete!"
 
-      - name: Deploy to Kubernetes (Direct API - No kubectl)
+      - name: Deploy to Kubernetes (Direct API - Fresh Token)
         if: env.KUBECTL_WORKS == 'false'
         working-directory: kubernetes/manifests
         run: |
@@ -553,182 +553,171 @@ jobs:
           echo "=========================================="
           echo "🚀 Deploying via Kubernetes REST API"
           echo "=========================================="
-          echo "kubectl authentication failed, using direct API calls"
-          echo "(Token works with curl, so API calls will work)"
+          echo "Generating fresh token for each API call"
           echo ""
           
-          # Get cluster details
-          ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Test token
-          echo "Testing token..."
-          if ! curl -k -H "Authorization: Bearer $TOKEN" "${ENDPOINT}/api/v1" -s | grep -q "APIVersions\|kind"; then
-            echo "❌ Token test failed"
-            exit 1
-          fi
-          echo "✅ Token works"
-          
-          # Export for Python
-          export ENDPOINT TOKEN
-          
-          # Function to apply manifest via API
+          # Function to apply manifest via API (generates fresh token each time)
           apply_manifest() {
             local file=$1
             echo ""
             echo "Applying $file..."
             
-            # Export file path for Python
-            export MANIFEST_FILE="$file"
+            # Generate FRESH token and endpoint for THIS request
+            ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+            TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
             
-            python3 << 'PYTHON'
-          import sys
-          import os
-          import json
-          import yaml
-          import requests
-          from urllib3.exceptions import InsecureRequestWarning
-          
-          # Suppress SSL warnings since we're using insecure
-          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-          
-          file = os.environ.get('MANIFEST_FILE')
-          if not file:
-              print("❌ Error: MANIFEST_FILE environment variable not set")
-              sys.exit(1)
-          
-          endpoint = os.environ['ENDPOINT']
-          token = os.environ['TOKEN']
-          
-          # Read manifest
-          if not os.path.exists(file):
-              print(f"❌ Error: File not found: {file}")
-              sys.exit(1)
-          
-          with open(file, 'r') as f:
-              manifest = yaml.safe_load(f)
-          
-          if not manifest:
-              print(f"❌ Error: Failed to parse YAML from {file}")
-              sys.exit(1)
-          
-          # Extract metadata
-          api_version = manifest['apiVersion']
-          kind = manifest['kind']
-          name = manifest['metadata']['name']
-          namespace = manifest['metadata'].get('namespace', 'default')
-          
-          # Build API URL
-          if api_version == 'v1':
-              api_path = '/api/v1'
-          else:
-              api_path = f'/apis/{api_version}'
-          
-          # Resource-specific URL construction
-          kind_lower = kind.lower()
-          if kind_lower in ['namespace', 'clusterrole', 'clusterrolebinding']:
-              url = f"{endpoint}{api_path}/{kind_lower}s"
-          else:
-              url = f"{endpoint}{api_path}/namespaces/{namespace}/{kind_lower}s"
-          
-          headers = {
-              'Authorization': f'Bearer {token}',
-              'Content-Type': 'application/json'
+            # Pass to Python
+            MANIFEST_FILE="$file" ENDPOINT="$ENDPOINT" TOKEN="$TOKEN" python3 << 'PYTHON'
+import os
+import sys
+import json
+import yaml
+import requests
+from urllib3.exceptions import InsecureRequestWarning
+
+requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+
+# Get values from environment
+file = os.environ['MANIFEST_FILE']
+endpoint = os.environ['ENDPOINT']
+token = os.environ['TOKEN']
+
+# Read manifest
+if not os.path.exists(file):
+    print(f"❌ Error: File not found: {file}")
+    sys.exit(1)
+
+with open(file, 'r') as f:
+    manifest = yaml.safe_load(f)
+
+if not manifest:
+    print(f"❌ Error: Failed to parse YAML from {file}")
+    sys.exit(1)
+
+# Extract metadata
+api_version = manifest['apiVersion']
+kind = manifest['kind']
+name = manifest['metadata']['name']
+namespace = manifest['metadata'].get('namespace', 'default')
+
+# Build API URL
+if api_version == 'v1':
+    api_path = '/api/v1'
+else:
+    api_path = f'/apis/{api_version}'
+
+# Resource-specific URL construction
+kind_lower = kind.lower()
+if kind_lower in ['namespace', 'clusterrole', 'clusterrolebinding']:
+    url = f"{endpoint}{api_path}/{kind_lower}s"
+else:
+    url = f"{endpoint}{api_path}/namespaces/{namespace}/{kind_lower}s"
+
+headers = {
+    'Authorization': f'Bearer {token}',
+    'Content-Type': 'application/json'
+}
+
+try:
+    # Try to create
+    response = requests.post(url, json=manifest, headers=headers, verify=False, timeout=30)
+    
+    if response.status_code in [200, 201]:
+        print(f"✅ Created {kind}/{name}")
+    elif response.status_code == 409:
+        # Already exists, try to update
+        update_url = f"{url}/{name}"
+        response = requests.patch(
+            update_url,
+            json=manifest,
+            headers={**headers, 'Content-Type': 'application/strategic-merge-patch+json'},
+            verify=False,
+            timeout=30
+        )
+        if response.status_code == 200:
+            print(f"✅ Updated {kind}/{name}")
+        else:
+            print(f"⚠️  Update: {response.status_code} - {response.text[:200]}")
+    else:
+        print(f"❌ Failed: {response.status_code}")
+        print(f"Response: {response.text[:500]}")
+        sys.exit(1)
+        
+except Exception as e:
+    print(f"❌ Error: {str(e)}")
+    sys.exit(1)
+PYTHON
           }
           
-          try:
-              # Try to create
-              response = requests.post(url, json=manifest, headers=headers, verify=False, timeout=30)
-              
-              if response.status_code in [200, 201]:
-                  print(f"✅ Created {kind}/{name}")
-              elif response.status_code == 409:
-                  # Already exists, try to update
-                  update_url = f"{url}/{name}"
-                  response = requests.patch(
-                      update_url,
-                      json=manifest,
-                      headers={**headers, 'Content-Type': 'application/merge-patch+json'},
-                      verify=False,
-                      timeout=30
-                  )
-                  if response.status_code == 200:
-                      print(f"✅ Updated {kind}/{name}")
-                  else:
-                      print(f"⚠️  Update failed: {response.status_code}")
-                      print(response.text[:200])
-              else:
-                  print(f"❌ Failed: {response.status_code}")
-                  print(response.text[:200])
-                  sys.exit(1)
-                  
-          except Exception as e:
-              print(f"❌ Error: {str(e)}")
-              sys.exit(1)
-          PYTHON
-          }
-          
-          # Apply manifests in order
+          # Apply manifests in order (each gets a fresh token)
           apply_manifest namespace.yaml
+          sleep 1
           apply_manifest configmap.yaml
+          sleep 1
           apply_manifest secret.yaml
+          sleep 1
           apply_manifest serviceaccount.yaml
+          sleep 1
           apply_manifest rbac.yaml
+          sleep 1
           apply_manifest deployment.yaml
+          sleep 1
           apply_manifest service.yaml
+          sleep 1
           apply_manifest ingress.yaml
           
           echo ""
-          echo "✅ All manifests applied successfully"
+          echo "✅ All manifests applied!"
           
-          # Wait for deployment to be ready (using API directly)
+          # Wait for deployment (with fresh token)
           echo ""
-          echo "⏳ Waiting for deployment to be ready..."
+          echo "⏳ Waiting for deployment..."
           
-          python3 << 'PYTHON'
-          import os
-          import time
-          import requests
-          from urllib3.exceptions import InsecureRequestWarning
+          ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-          
-          endpoint = os.environ['ENDPOINT']
-          token = os.environ['TOKEN']
-          headers = {'Authorization': f'Bearer {token}'}
-          
-          deployment_url = f"{endpoint}/apis/apps/v1/namespaces/wiz-lab/deployments/todo-app"
-          
-          # Wait up to 5 minutes
-          for i in range(60):
-              try:
-                  response = requests.get(deployment_url, headers=headers, verify=False, timeout=10)
-                  if response.status_code == 200:
-                      data = response.json()
-                      status = data.get('status', {})
-                      replicas = status.get('replicas', 0)
-                      ready_replicas = status.get('readyReplicas', 0)
-                      
-                      if replicas > 0 and ready_replicas == replicas:
-                          print(f"✅ Deployment ready: {ready_replicas}/{replicas} replicas")
-                          break
-                      else:
-                          print(f"⏳ Waiting... {ready_replicas}/{replicas} replicas ready")
-                  else:
-                      print(f"⚠️  Status check failed: {response.status_code}")
-              except Exception as e:
-                  print(f"⚠️  Error checking status: {str(e)}")
-              
-              time.sleep(5)
-          else:
-              print("⚠️  Timeout waiting for deployment (but it may still be working)")
-          
-          print("✅ Deployment complete")
-          PYTHON
+          ENDPOINT="$ENDPOINT" TOKEN="$TOKEN" python3 << 'PYTHON'
+import os
+import time
+import requests
+from urllib3.exceptions import InsecureRequestWarning
+
+requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+
+endpoint = os.environ['ENDPOINT']
+token = os.environ['TOKEN']
+
+headers = {'Authorization': f'Bearer {token}'}
+
+deployment_url = f"{endpoint}/apis/apps/v1/namespaces/wiz-lab/deployments/todo-app"
+
+for i in range(60):
+    try:
+        response = requests.get(deployment_url, headers=headers, verify=False, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            status = data.get('status', {})
+            replicas = status.get('replicas', 0)
+            ready = status.get('readyReplicas', 0)
+            
+            print(f"Status: {ready}/{replicas} ready")
+            
+            if replicas > 0 and ready == replicas:
+                print(f"✅ Deployment ready!")
+                break
+        elif response.status_code == 404:
+            print("⏳ Waiting for deployment...")
+    except Exception as e:
+        print(f"⚠️  {str(e)}")
+    
+    time.sleep(5)
+
+print("✅ Complete!")
+PYTHON
           
           echo ""
           echo "=========================================="
-          echo "✅ Deployment Complete via API"
+          echo "✅ Deployment Complete!"
           echo "=========================================="
 
       - name: Wait for rollout

@@ -189,12 +189,10 @@ jobs:
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
-      - name: Verify EKS Access Entry (created by Terraform)
+      - name: Ensure EKS Access Entry Exists
         run: |
-          # Terraform should have created the access entry
-          # Just verify cluster authentication mode and proceed
+          # Use the role ARN that Terraform should have used
           ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
-          echo "Expected Role ARN: $ROLE_ARN"
           
           # Check cluster authentication mode
           AUTH_MODE=$(aws eks describe-cluster \
@@ -205,24 +203,63 @@ jobs:
           
           echo "Cluster authentication mode: $AUTH_MODE"
           
-          if [ "$AUTH_MODE" = "API_AND_CONFIG_MAP" ] || [ "$AUTH_MODE" = "API" ]; then
-            echo "✓ Cluster authentication mode is correct for access entries"
-          else
-            echo "⚠️  WARNING: Cluster authentication mode is $AUTH_MODE"
-            echo "⚠️  Access entries require API or API_AND_CONFIG_MAP mode"
-            echo "⚠️  Terraform should have updated this. Proceeding anyway..."
+          if [ "$AUTH_MODE" != "API_AND_CONFIG_MAP" ] && [ "$AUTH_MODE" != "API" ]; then
+            echo "❌ ERROR: Cluster authentication mode is $AUTH_MODE"
+            echo "❌ Access entries require API or API_AND_CONFIG_MAP mode"
+            echo "❌ Run Terraform apply to update the cluster authentication mode"
+            exit 1
           fi
           
-          # Try to verify access entry exists (may fail due to permissions, that's OK)
+          # Check if access entry exists, create if it doesn't
           if aws eks describe-access-entry \
             --cluster-name aws-security-lab-cluster \
             --principal-arn "$ROLE_ARN" \
             --region ${{ env.AWS_REGION }} &>/dev/null; then
-            echo "✓ EKS access entry exists (created by Terraform)"
+            echo "✓ EKS access entry exists"
           else
-            echo "⚠️  Could not verify access entry (may need permissions or may not exist)"
-            echo "⚠️  Will proceed - kubectl will show if access entry is working"
+            echo "Access entry not found, creating it..."
+            if aws eks create-access-entry \
+              --cluster-name aws-security-lab-cluster \
+              --principal-arn "$ROLE_ARN" \
+              --type STANDARD \
+              --region ${{ env.AWS_REGION }} 2>&1; then
+              echo "✓ Access entry created"
+            else
+              echo "❌ ERROR: Failed to create access entry"
+              echo "⚠️  This may be due to:"
+              echo "   - Missing eks:CreateAccessEntry permission"
+              echo "   - Access entry already exists but can't be described"
+              echo "   - Cluster authentication mode issue"
+              echo ""
+              echo "⚠️  If Terraform created the access entry, this is OK - continuing..."
+            fi
           fi
+          
+          # Ensure policy is associated
+          POLICY_EXISTS=$(aws eks list-associated-access-policies \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} \
+            --query 'associatedAccessPolicies[?policyArn==`arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy`]' \
+            --output text 2>/dev/null | grep -c "AmazonEKSClusterAdminPolicy" || echo "0")
+          
+          if [ "$POLICY_EXISTS" = "0" ]; then
+            echo "Associating cluster admin policy..."
+            aws eks associate-access-policy \
+              --cluster-name aws-security-lab-cluster \
+              --principal-arn "$ROLE_ARN" \
+              --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+              --access-scope type=cluster \
+              --region ${{ env.AWS_REGION }} || {
+              echo "❌ Failed to associate policy"
+              exit 1
+            }
+            echo "✓ Policy associated"
+          else
+            echo "✓ Policy already associated"
+          fi
+          
+          echo "✓ Access entry is configured correctly"
 
       - name: Configure kubectl for EKS
         run: |
@@ -262,18 +299,14 @@ jobs:
             else
               if [ $i -eq 3 ]; then
                 echo "❌ ERROR: kubectl cannot authenticate to cluster after 3 attempts"
-                echo "⚠️  Debugging info:"
-                echo "AWS Identity:"
-                aws sts get-caller-identity
-                echo "Role ARN from secret: ${{ secrets.AWS_ROLE_ARN }}"
-                echo "Kubeconfig context:"
-                kubectl config view --minify
                 echo ""
                 echo "⚠️  Possible issues:"
-                echo "  1. Access entry not created by Terraform"
-                echo "  2. Access entry policy not associated"
-                echo "  3. Cluster authentication mode not updated"
-                echo "  4. IAM role missing eks:DescribeCluster permission"
+                echo "  1. Access entry not created or policy not associated"
+                echo "  2. Cluster authentication mode not API_AND_CONFIG_MAP"
+                echo "  3. IAM role missing eks:DescribeCluster permission"
+                echo "  4. Access entry needs time to propagate (wait 1-2 minutes)"
+                echo ""
+                echo "Check the 'Ensure EKS Access Entry Exists' step above for details"
                 exit 1
               fi
               echo "⚠️  Attempt $i failed, retrying in 3 seconds (access entry may need time to propagate)..."

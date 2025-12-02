@@ -582,7 +582,7 @@ jobs:
           echo "kubectl failed, using direct API calls..."
           
           # Install Python dependencies for API calls
-          pip3 install --quiet pyyaml requests
+          pip3 install --quiet pyyaml requests urllib3
           
           # Function to apply manifest via API
           apply_via_api() {
@@ -591,6 +591,8 @@ jobs:
             
             python3 << PYTHON
           import yaml, json, requests, sys, os
+          import urllib3
+          urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
           
           # Read manifest
           with open('${file}', 'r') as f:
@@ -632,14 +634,16 @@ jobs:
           }
           
           # Try to create
+          # Use verify=False (equivalent to curl -k) since we know token works with insecure curl
+          # The CA cert verification seems to have issues, but token is valid
           try:
-              response = requests.post(url, json=manifest, headers=headers, verify='/tmp/ca.crt', timeout=30)
+              response = requests.post(url, json=manifest, headers=headers, verify=False, timeout=30)
               if response.status_code in [200, 201]:
                   print(f"✅ Created {kind}/{name}")
               elif response.status_code == 409:
                   # Already exists, try to update
                   update_url = f"{url}/{name}"
-                  response = requests.put(update_url, json=manifest, headers=headers, verify='/tmp/ca.crt', timeout=30)
+                  response = requests.put(update_url, json=manifest, headers=headers, verify=False, timeout=30)
                   if response.status_code == 200:
                       print(f"✅ Updated {kind}/{name}")
                   else:

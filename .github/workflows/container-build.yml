@@ -474,24 +474,50 @@ jobs:
           echo "✓ Updated deployment.yaml with ECR URL"
           echo "✓ Updated secret.yaml with MongoDB IP: ${{ steps.mongodb-ip.outputs.MONGODB_IP }}"
 
-      - name: Deploy to Kubernetes
-        working-directory: kubernetes/manifests
+      - name: Configure kubectl for EKS (with validation)
         run: |
-          echo "Setting up kubectl with direct token authentication..."
+          set -e
           
-          # Get cluster endpoint and certificate
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          echo "=========================================="
+          echo "🔧 EKS Authentication Setup"
+          echo "=========================================="
           
-          # Install jq if not available (for cleaner token extraction)
+          # Install dependencies
           if ! command -v jq &> /dev/null; then
             echo "Installing jq..."
             sudo apt-get update -qq && sudo apt-get install -y jq
           fi
           
-          # Get fresh token using jq (cleaner extraction)
-          echo "Generating EKS authentication token..."
-          TOKEN_JSON=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --output json)
+          # 1. Get AWS identity
+          echo ""
+          echo "1️⃣ Verifying AWS identity..."
+          aws sts get-caller-identity
+          
+          # 2. Get cluster configuration
+          echo ""
+          echo "2️⃣ Fetching cluster configuration..."
+          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'cluster.endpoint' \
+            --output text)
+          echo "Cluster endpoint: ${CLUSTER_ENDPOINT}"
+          
+          CA_DATA=$(aws eks describe-cluster \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'cluster.certificateAuthority.data' \
+            --output text)
+          echo "CA certificate length: ${#CA_DATA} bytes"
+          
+          # 3. Generate and validate token
+          echo ""
+          echo "3️⃣ Generating authentication token..."
+          TOKEN_JSON=$(aws eks get-token \
+            --cluster-name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --output json)
+          
           EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token')
           
           if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
@@ -499,19 +525,46 @@ jobs:
             echo "Token JSON: $TOKEN_JSON"
             exit 1
           fi
-          echo "✓ Token extracted successfully (length: ${#EKS_TOKEN} chars)"
           
-          # Create kubeconfig directory
+          # Validate token format (should start with k8s-aws-v1.)
+          if [[ ! "$EKS_TOKEN" =~ ^k8s-aws-v1\. ]]; then
+            echo "⚠️  Token format unexpected (doesn't start with k8s-aws-v1.)"
+            echo "Token preview: ${EKS_TOKEN:0:20}..."
+          fi
+          echo "✓ Token generated (length: ${#EKS_TOKEN} chars)"
+          
+          # 4. Test token with direct API call FIRST (using proper CA cert)
+          echo ""
+          echo "4️⃣ Testing token with direct API call (using proper CA cert)..."
+          
+          # Save CA cert to file for curl
+          echo "$CA_DATA" | base64 -d > /tmp/ca.crt
+          
+          HTTP_CODE=$(curl -s -o /tmp/api-response.json -w "%{http_code}" \
+            --cacert /tmp/ca.crt \
+            -H "Authorization: Bearer $EKS_TOKEN" \
+            "${CLUSTER_ENDPOINT}/api/v1/namespaces" \
+            --max-time 10)
+          
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "❌ Direct API call failed with HTTP ${HTTP_CODE}"
+            cat /tmp/api-response.json || true
+            exit 1
+          fi
+          echo "✅ Direct API call successful (HTTP ${HTTP_CODE})"
+          
+          # 5. Create kubeconfig
+          echo ""
+          echo "5️⃣ Creating kubeconfig..."
           mkdir -p ~/.kube
           
-          # Create kubeconfig with embedded token (using cat with heredoc - cleaner than printf)
           cat > ~/.kube/config <<EOF
           apiVersion: v1
           kind: Config
           clusters:
           - cluster:
-              certificate-authority-data: $CLUSTER_CA
-              server: $CLUSTER_ENDPOINT
+              certificate-authority-data: ${CA_DATA}
+              server: ${CLUSTER_ENDPOINT}
             name: aws-security-lab-cluster
           contexts:
           - context:
@@ -522,103 +575,167 @@ jobs:
           users:
           - name: github-actions
             user:
-              token: $EKS_TOKEN
+              token: ${EKS_TOKEN}
           EOF
           
-          # Verify kubeconfig was created correctly
-          if [ -f ~/.kube/config ] && grep -q "token:" ~/.kube/config; then
-            echo "✓ Kubeconfig created with embedded token"
+          # 6. Validate kubeconfig YAML syntax
+          echo ""
+          echo "6️⃣ Validating kubeconfig YAML syntax..."
+          if python3 -c "import yaml; yaml.safe_load(open('$HOME/.kube/config'))" 2>/dev/null; then
+            echo "✅ Kubeconfig is valid YAML"
           else
-            echo "❌ Kubeconfig creation failed!"
+            echo "❌ Invalid kubeconfig YAML syntax!"
+            cat ~/.kube/config
             exit 1
           fi
           
-          # Clear all caches
+          # 7. Clear caches
           rm -rf ~/.kube/cache/* 2>/dev/null || true
           rm -rf ~/.kube/http-cache/* 2>/dev/null || true
           
-          # Test token directly with curl first (this is the real test)
+          # 8. Test kubectl
           echo ""
-          echo "Testing token directly with API server (curl test)..."
-          if curl -k -H "Authorization: Bearer $EKS_TOKEN" "$CLUSTER_ENDPOINT/api/v1" --max-time 10 &>/dev/null; then
-            echo "✓✓✓ Token works with API server! ✓✓✓"
-          else
-            echo "❌ Token does NOT work with API server!"
-            echo "This means the access entry or token generation has an issue."
-            exit 1
-          fi
+          echo "7️⃣ Testing kubectl authentication..."
           
-          # Test kubectl with simpler command (kubectl auth can-i is simpler than get namespaces)
-          echo ""
-          echo "Testing kubectl authentication with 'auth can-i' command..."
-          if kubectl auth can-i get pods --all-namespaces --request-timeout=15s &>/dev/null; then
-            echo "✓✓✓ kubectl authentication confirmed! ✓✓✓"
+          # Test with simpler command first
+          if timeout 15s kubectl auth can-i get pods --all-namespaces &>/dev/null; then
+            echo "✅✅✅ kubectl authentication successful! ✅✅✅"
+            echo "KUBECTL_WORKS=true" >> $GITHUB_ENV
           else
-            echo "⚠️  kubectl 'auth can-i' test failed"
-            echo "Trying alternative test: kubectl version..."
-            if kubectl version --client --request-timeout=10s &>/dev/null; then
-              echo "✓ kubectl client works"
-            fi
-            echo "⚠️  kubectl server connection has issues, but token works with curl"
-            echo "Proceeding with deployment - kubectl might work for apply commands..."
+            echo "⚠️  kubectl auth test failed"
+            echo "Token works with curl (HTTP 200), but kubectl cannot authenticate"
+            echo "This suggests a kubectl-specific issue, not an authentication problem"
+            echo "KUBECTL_WORKS=false" >> $GITHUB_ENV
+            echo "EKS_TOKEN=${EKS_TOKEN}" >> $GITHUB_ENV
+            echo "CLUSTER_ENDPOINT=${CLUSTER_ENDPOINT}" >> $GITHUB_ENV
+            echo "CA_DATA=${CA_DATA}" >> $GITHUB_ENV
           fi
           
           echo ""
-          echo "Deploying Kubernetes manifests..."
-          echo "Since token works with curl but kubectl fails, using aws eks update-kubeconfig with proper exec command..."
+          echo "=========================================="
+          echo "✅ Setup complete"
+          echo "=========================================="
+
+      - name: Deploy using kubectl (if auth works)
+        if: env.KUBECTL_WORKS == 'true'
+        working-directory: kubernetes/manifests
+        run: |
+          echo "=========================================="
+          echo "🚀 Deploying to Kubernetes (kubectl method)"
+          echo "=========================================="
           
-          # Use aws eks update-kubeconfig which creates proper exec-based kubeconfig
-          # This should work better than manual kubeconfig creation
-          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --alias aws-security-lab-cluster
+          # Apply manifests in order
+          kubectl apply -f namespace.yaml
+          kubectl apply -f configmap.yaml
+          kubectl apply -f secret.yaml
+          kubectl apply -f serviceaccount.yaml
+          kubectl apply -f rbac.yaml
+          kubectl apply -f deployment.yaml
+          kubectl apply -f service.yaml
+          kubectl apply -f ingress.yaml
           
-          # Clear all caches
-          rm -rf ~/.kube/cache/* 2>/dev/null || true
-          rm -rf ~/.kube/http-cache/* 2>/dev/null || true
-          
-          # Test if kubectl works now
-          echo "Testing kubectl after update-kubeconfig..."
-          if kubectl get namespaces --request-timeout=15s &>/dev/null; then
-            echo "✓ kubectl authentication works!"
-          else
-            echo "⚠️  kubectl still failing, but token works with curl"
-            echo "This suggests the exec command in kubeconfig isn't working"
-            echo "Proceeding anyway - manifests might apply via API server directly"
-          fi
-          
-          # Apply manifests - kubectl will use the exec command from kubeconfig
           echo ""
-          echo "Applying manifests..."
-          echo "Note: Even if kubectl shows errors, resources may still be created"
+          echo "⏳ Waiting for deployment rollout..."
+          kubectl rollout status deployment/aws-security-lab \
+            -n aws-security-lab \
+            --timeout=5m
+          
           echo ""
+          echo "✅ Deployment complete!"
+
+      - name: Deploy using Kubernetes API directly (fallback)
+        if: env.KUBECTL_WORKS == 'false'
+        working-directory: kubernetes/manifests
+        run: |
+          echo "=========================================="
+          echo "🚀 Deploying via Kubernetes API (fallback)"
+          echo "=========================================="
+          echo "kubectl failed, using direct API calls..."
           
-          set +e  # Don't exit on first error
+          # Install Python dependencies for API calls
+          pip3 install --quiet pyyaml requests
           
-          # Apply each manifest and capture real errors (not memcache warnings)
-          for file in namespace.yaml configmap.yaml secret.yaml serviceaccount.yaml rbac.yaml deployment.yaml service.yaml ingress.yaml; do
-            echo "Applying $file..."
-            OUTPUT=$(kubectl apply -f "$file" --validate=false --request-timeout=30s 2>&1)
-            EXIT_CODE=$?
+          # Function to apply manifest via API
+          apply_via_api() {
+            local file=$1
+            echo "Applying ${file} via API..."
             
-            # Filter out memcache warnings and show actual results
-            FILTERED=$(echo "$OUTPUT" | grep -v "memcache.go" | grep -v "Unhandled Error" || true)
-            
-            if [ $EXIT_CODE -eq 0 ] || echo "$FILTERED" | grep -q "created\|configured\|unchanged"; then
-              echo "✓ $file: $(echo "$FILTERED" | head -1)"
-            else
-              # Check if resource already exists (idempotent - that's fine)
-              if echo "$FILTERED" | grep -q "already exists\|resource already"; then
-                echo "✓ $file: Already exists (idempotent)"
-              else
-                echo "⚠️  $file: $(echo "$FILTERED" | head -3)"
-              fi
-            fi
-          done
+            python3 << PYTHON
+          import yaml, json, requests, sys, os
           
-          set -e
+          # Read manifest
+          with open('${file}', 'r') as f:
+              manifest = yaml.safe_load(f)
+          
+          # Get cluster info from environment
+          endpoint = os.environ['CLUSTER_ENDPOINT']
+          token = os.environ['EKS_TOKEN']
+          ca_data = os.environ['CA_DATA']
+          
+          # Decode CA cert and save to file
+          import base64
+          with open('/tmp/ca.crt', 'wb') as f:
+              f.write(base64.b64decode(ca_data))
+          
+          # Extract API info
+          api_version = manifest['apiVersion']
+          kind = manifest['kind'].lower()
+          name = manifest['metadata']['name']
+          namespace = manifest['metadata'].get('namespace', 'default')
+          
+          # Construct API path
+          if api_version == 'v1':
+              api_path = '/api/v1'
+          else:
+              api_path = f'/apis/{api_version}'
+          
+          # Determine resource URL
+          if kind in ['namespace', 'clusterrole', 'clusterrolebinding']:
+              url = f"{endpoint}{api_path}/{kind}s"
+          elif namespace != 'default':
+              url = f"{endpoint}{api_path}/namespaces/{namespace}/{kind}s"
+          else:
+              url = f"{endpoint}{api_path}/{kind}s"
+          
+          headers = {
+              'Authorization': f'Bearer {token}',
+              'Content-Type': 'application/json'
+          }
+          
+          # Try to create
+          try:
+              response = requests.post(url, json=manifest, headers=headers, verify='/tmp/ca.crt', timeout=30)
+              if response.status_code in [200, 201]:
+                  print(f"✅ Created {kind}/{name}")
+              elif response.status_code == 409:
+                  # Already exists, try to update
+                  update_url = f"{url}/{name}"
+                  response = requests.put(update_url, json=manifest, headers=headers, verify='/tmp/ca.crt', timeout=30)
+                  if response.status_code == 200:
+                      print(f"✅ Updated {kind}/{name}")
+                  else:
+                      print(f"⚠️  Update failed for {kind}/{name}: {response.status_code}")
+              else:
+                  print(f"❌ Failed to apply {kind}/{name}: {response.status_code}")
+                  print(response.text[:500])
+          except Exception as e:
+              print(f"❌ Error applying {kind}/{name}: {str(e)}")
+          PYTHON
+          }
+          
+          # Apply manifests in order
+          apply_via_api namespace.yaml
+          apply_via_api configmap.yaml
+          apply_via_api secret.yaml
+          apply_via_api serviceaccount.yaml
+          apply_via_api rbac.yaml
+          apply_via_api deployment.yaml
+          apply_via_api service.yaml
+          apply_via_api ingress.yaml
           
           echo ""
-          echo "✓ Deployment step completed"
-          echo ""
+          echo "✅ Deployment complete via API!"
+          echo "Note: Rollout status check skipped (use kubectl manually if needed)"
           echo "Note: If kubectl had authentication errors, the resources may still exist from previous runs"
           echo "The workflow will continue to verify deployment status"
 

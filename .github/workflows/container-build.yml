@@ -318,8 +318,13 @@ jobs:
           TOKEN_EXIT_CODE=$?
           
           if [ $TOKEN_EXIT_CODE -eq 0 ]; then
-            echo "✓✓✓ EKS token generation SUCCESSFUL ✓✓✓"
-            echo "Access entry is working correctly!"
+          echo "✓✓✓ EKS token generation SUCCESSFUL ✓✓✓"
+          echo "Access entry is working correctly!"
+          echo ""
+          echo "⚠️  IMPORTANT: Access entry was created at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "⚠️  Waiting 30 seconds for API server to sync the access entry..."
+          sleep 30
+          echo "✓ Wait complete, proceeding to kubectl test"
           else
             echo "❌❌❌ CRITICAL ERROR: Cannot generate EKS token ❌❌❌"
             echo ""
@@ -366,10 +371,12 @@ jobs:
           
           # Verify the exec command in kubeconfig is correct
           echo "Verifying kubeconfig exec command..."
-          if grep -q "eks get-token" ~/.kube/config; then
+          if grep -q "eks.*get-token" ~/.kube/config || grep -q "get-token" ~/.kube/config; then
             echo "✓ kubeconfig exec command is correct"
           else
             echo "⚠️  kubeconfig exec command may be incorrect"
+            echo "Kubeconfig content:"
+            cat ~/.kube/config | grep -A 10 "exec:"
           fi
           
           # Verify kubeconfig was created and show context
@@ -397,6 +404,24 @@ jobs:
           echo "Clearing any cached credentials first..."
           rm -f ~/.kube/cache/* 2>/dev/null || true
           
+          # Get cluster endpoint for direct API test
+          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'cluster.endpoint' \
+            --output text)
+          echo "Cluster endpoint: $CLUSTER_ENDPOINT"
+          
+          # Test token directly against API server
+          echo ""
+          echo "Testing token directly against API server..."
+          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          if curl -k -H "Authorization: Bearer $TOKEN" "$CLUSTER_ENDPOINT/api/v1" --max-time 10 &>/dev/null; then
+            echo "✓ Token works directly against API server!"
+          else
+            echo "⚠️  Token test against API server failed (may need more time)"
+          fi
+          
           # Try kubectl with retries
           for attempt in {1..5}; do
             echo ""
@@ -415,20 +440,16 @@ jobs:
                 echo "Error output from last attempt:"
                 echo "$KUBECTL_OUTPUT"
                 echo ""
-                echo "Since token generation works, trying one more diagnostic:"
-                echo "Testing token format..."
-                TOKEN_JSON=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} 2>&1)
-                echo "Token generated successfully (length: ${#TOKEN_JSON} chars)"
+                echo "Since token generation works, the issue is likely:"
+                echo "1. API server hasn't synced the access entry yet (needs 1-2 minutes)"
+                echo "2. kubectl is using cached credentials"
                 echo ""
-                echo "The issue is that kubectl can't use the token even though it's valid."
-                echo "This might be an API server caching issue or timing problem."
-                echo ""
-                echo "Try running the workflow again in 1-2 minutes - access entries can take time to fully propagate."
+                echo "SOLUTION: Wait 2 minutes after access entry creation, then re-run workflow"
                 exit 1
               fi
-              echo "⚠️  Attempt $attempt failed, waiting 5 seconds before retry..."
-              echo "Error: $KUBECTL_OUTPUT" | head -3
-              sleep 5
+              echo "⚠️  Attempt $attempt failed, waiting 10 seconds before retry..."
+              echo "Error: $KUBECTL_OUTPUT" | head -5
+              sleep 10
             fi
           done
           

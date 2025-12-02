@@ -483,28 +483,63 @@ jobs:
           CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
           CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
           
-          # Get fresh token
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          # Install jq if not available (for cleaner token extraction)
+          if ! command -v jq &> /dev/null; then
+            echo "Installing jq..."
+            sudo apt-get update -qq && sudo apt-get install -y jq
+          fi
+          
+          # Get fresh token using jq (cleaner extraction)
+          echo "Generating EKS authentication token..."
+          TOKEN_JSON=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --output json)
+          EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token')
+          
+          if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
+            echo "❌ Failed to extract token from JSON"
+            echo "Token JSON: $TOKEN_JSON"
+            exit 1
+          fi
+          echo "✓ Token extracted successfully (length: ${#EKS_TOKEN} chars)"
           
           # Create kubeconfig directory
           mkdir -p ~/.kube
           
-          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+          # Create kubeconfig with embedded token (using cat with heredoc - cleaner than printf)
+          cat > ~/.kube/config <<EOF
+          apiVersion: v1
+          kind: Config
+          clusters:
+          - cluster:
+              certificate-authority-data: $CLUSTER_CA
+              server: $CLUSTER_ENDPOINT
+            name: aws-security-lab-cluster
+          contexts:
+          - context:
+              cluster: aws-security-lab-cluster
+              user: github-actions
+            name: aws-security-lab-cluster
+          current-context: aws-security-lab-cluster
+          users:
+          - name: github-actions
+            user:
+              token: $EKS_TOKEN
+          EOF
           
           # Verify kubeconfig was created correctly
           if [ -f ~/.kube/config ] && grep -q "token:" ~/.kube/config; then
-            echo "✓ Kubeconfig created with token"
+            echo "✓ Kubeconfig created with embedded token"
           else
             echo "❌ Kubeconfig creation failed!"
             exit 1
           fi
           
-          # Clear cache
-          rm -f ~/.kube/cache/* 2>/dev/null || true
+          # Clear all caches
+          rm -rf ~/.kube/cache/* 2>/dev/null || true
+          rm -rf ~/.kube/http-cache/* 2>/dev/null || true
           
           # Test token directly with curl first (this is the real test)
-          echo "Testing token directly with API server..."
+          echo ""
+          echo "Testing token directly with API server (curl test)..."
           if curl -k -H "Authorization: Bearer $EKS_TOKEN" "$CLUSTER_ENDPOINT/api/v1" --max-time 10 &>/dev/null; then
             echo "✓✓✓ Token works with API server! ✓✓✓"
           else
@@ -513,15 +548,19 @@ jobs:
             exit 1
           fi
           
+          # Test kubectl with simpler command (kubectl auth can-i is simpler than get namespaces)
           echo ""
-          echo "Testing kubectl authentication..."
-          # Use --disable-compression and skip API discovery
-          if kubectl get namespaces --request-timeout=10s --disable-compression &>/dev/null; then
-            echo "✓ kubectl authentication confirmed"
+          echo "Testing kubectl authentication with 'auth can-i' command..."
+          if kubectl auth can-i get pods --all-namespaces --request-timeout=15s &>/dev/null; then
+            echo "✓✓✓ kubectl authentication confirmed! ✓✓✓"
           else
-            echo "⚠️  kubectl test failed, but token works with curl"
-            echo "This might be a kubectl API discovery issue."
-            echo "Proceeding with deployment using server-side apply..."
+            echo "⚠️  kubectl 'auth can-i' test failed"
+            echo "Trying alternative test: kubectl version..."
+            if kubectl version --client --request-timeout=10s &>/dev/null; then
+              echo "✓ kubectl client works"
+            fi
+            echo "⚠️  kubectl server connection has issues, but token works with curl"
+            echo "Proceeding with deployment - kubectl might work for apply commands..."
           fi
           
           echo ""

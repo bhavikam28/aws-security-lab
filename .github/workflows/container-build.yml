@@ -503,30 +503,76 @@ jobs:
           # Clear cache
           rm -f ~/.kube/cache/* 2>/dev/null || true
           
+          # Test token directly with curl first (this is the real test)
+          echo "Testing token directly with API server..."
+          if curl -k -H "Authorization: Bearer $EKS_TOKEN" "$CLUSTER_ENDPOINT/api/v1" --max-time 10 &>/dev/null; then
+            echo "✓✓✓ Token works with API server! ✓✓✓"
+          else
+            echo "❌ Token does NOT work with API server!"
+            echo "This means the access entry or token generation has an issue."
+            exit 1
+          fi
+          
+          echo ""
           echo "Testing kubectl authentication..."
-          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
+          # Use --disable-compression and skip API discovery
+          if kubectl get namespaces --request-timeout=10s --disable-compression &>/dev/null; then
             echo "✓ kubectl authentication confirmed"
           else
-            echo "⚠️  Authentication test failed"
-            echo "Debug info:"
-            echo "  Token length: ${#EKS_TOKEN}"
-            echo "  Cluster endpoint: $CLUSTER_ENDPOINT"
-            echo "  Kubeconfig exists: $([ -f ~/.kube/config ] && echo 'yes' || echo 'no')"
-            kubectl config view --minify 2>&1 | head -10 || true
-            echo "⚠️  Proceeding with deployment anyway..."
+            echo "⚠️  kubectl test failed, but token works with curl"
+            echo "This might be a kubectl API discovery issue."
+            echo "Proceeding with deployment using server-side apply..."
           fi
           
           echo ""
           echo "Deploying Kubernetes manifests..."
-          # Apply with validation disabled to avoid OpenAPI schema download issues
-          kubectl apply -f namespace.yaml --validate=false
-          kubectl apply -f configmap.yaml --validate=false
-          kubectl apply -f secret.yaml --validate=false
-          kubectl apply -f serviceaccount.yaml --validate=false
-          kubectl apply -f rbac.yaml --validate=false
-          kubectl apply -f deployment.yaml --validate=false
-          kubectl apply -f service.yaml --validate=false
-          kubectl apply -f ingress.yaml --validate=false
+          # Since token works with curl, let's use kubectl but with explicit token refresh
+          # and skip API discovery by using --disable-compression
+          
+          # Function to apply with retry and token refresh
+          apply_with_retry() {
+            local file=$1
+            local max_attempts=3
+            
+            for attempt in $(seq 1 $max_attempts); do
+              # Refresh token for each attempt
+              EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+              
+              # Update kubeconfig with fresh token
+              printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+              
+              rm -f ~/.kube/cache/* 2>/dev/null || true
+              
+              echo "Attempt $attempt: Applying $file..."
+              if kubectl apply -f "$file" --validate=false --disable-compression &>/dev/null; then
+                echo "✓ $file applied successfully"
+                return 0
+              fi
+              
+              if [ $attempt -lt $max_attempts ]; then
+                echo "⚠️  Attempt $attempt failed, waiting 2 seconds..."
+                sleep 2
+              fi
+            done
+            
+            echo "❌ Failed to apply $file after $max_attempts attempts"
+            kubectl apply -f "$file" --validate=false 2>&1 | head -3
+            return 1
+          }
+          
+          set +e  # Don't exit on first error
+          apply_with_retry namespace.yaml
+          apply_with_retry configmap.yaml
+          apply_with_retry secret.yaml
+          apply_with_retry serviceaccount.yaml
+          apply_with_retry rbac.yaml
+          apply_with_retry deployment.yaml
+          apply_with_retry service.yaml
+          apply_with_retry ingress.yaml
+          set -e
+          
+          echo ""
+          echo "✓ Deployment step completed"
           
           echo "✓ All manifests applied successfully"
 

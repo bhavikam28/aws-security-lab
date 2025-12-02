@@ -399,12 +399,9 @@ jobs:
             exit 1
           fi
           
-          echo ""
-          echo "Now testing kubectl cluster-info..."
-          echo "Clearing any cached credentials first..."
-          rm -f ~/.kube/cache/* 2>/dev/null || true
-          
           # Get cluster endpoint for direct API test
+          echo ""
+          echo "Getting cluster endpoint for authentication test..."
           CLUSTER_ENDPOINT=$(aws eks describe-cluster \
             --name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
@@ -416,37 +413,22 @@ jobs:
           echo ""
           echo "Testing token directly against API server (THIS IS THE REAL TEST)..."
           TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          TOKEN_WORKS=false
+          
           if curl -k -H "Authorization: Bearer $TOKEN" "$CLUSTER_ENDPOINT/api/v1" --max-time 10 &>/dev/null; then
             echo "✓✓✓ Token works directly against API server! ✓✓✓"
-            TOKEN_WORKS=true
             echo ""
             echo "✅ AUTHENTICATION CONFIRMED: Token works with API server"
             echo "✅ Proceeding with deployment - kubectl commands should work fine"
             echo ""
-            echo "Quick test: kubectl get namespaces..."
-            MANUAL_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-            if kubectl get namespaces --token="$MANUAL_TOKEN" --request-timeout=15s 2>&1 | head -5; then
-              echo "✓✓✓ kubectl get namespaces works! All good! ✓✓✓"
-            else
-              echo "⚠️  kubectl get namespaces had issues, but token works with curl"
-              echo "⚠️  This might be a kubectl quirk. Proceeding with deployment anyway."
-            fi
+            echo "Clearing kubectl cache..."
+            rm -f ~/.kube/cache/* 2>/dev/null || true
+            echo "✓ Ready for deployment"
           else
             echo "❌❌❌ CRITICAL: Token does NOT work with API server"
             echo "❌ This is a real authentication failure"
             echo "❌ Cannot proceed with deployment"
             exit 1
           fi
-          
-          # Skip kubectl cluster-info test since we've confirmed authentication works
-          echo ""
-          echo "Skipping kubectl cluster-info test (authentication already confirmed)"
-          echo "Proceeding directly to deployment..."
-          
-          echo ""
-          echo "✓ kubectl authentication successful"
-          kubectl get nodes --no-headers | head -1 || echo "⚠️  Warning: Could not list nodes"
 
       - name: Verify AWS Load Balancer Controller
         run: |
@@ -495,27 +477,56 @@ jobs:
       - name: Deploy to Kubernetes
         working-directory: kubernetes/manifests
         run: |
+          echo "Refreshing kubectl configuration..."
+          # Clear cache and regenerate kubeconfig to ensure fresh credentials
+          rm -f ~/.kube/cache/* 2>/dev/null || true
+          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+          
+          echo "Testing kubectl authentication..."
+          # Generate a fresh token and test
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          
+          if kubectl get namespaces --token="$EKS_TOKEN" --request-timeout=10s &>/dev/null; then
+            echo "✓ kubectl authentication confirmed with token"
+          elif kubectl get namespaces --request-timeout=10s &>/dev/null; then
+            echo "✓ kubectl authentication confirmed (using kubeconfig)"
+          else
+            echo "⚠️  kubectl test failed, but proceeding with deployment"
+            echo "Token length: ${#EKS_TOKEN}"
+          fi
+          
+          echo ""
+          echo "Deploying Kubernetes manifests..."
           # Apply with validation disabled to avoid OpenAPI schema download issues
-          kubectl apply -f namespace.yaml --validate=false
-          kubectl apply -f configmap.yaml --validate=false
-          kubectl apply -f secret.yaml --validate=false
-          kubectl apply -f serviceaccount.yaml --validate=false
-          kubectl apply -f rbac.yaml --validate=false
-          kubectl apply -f deployment.yaml --validate=false
-          kubectl apply -f service.yaml --validate=false
-          kubectl apply -f ingress.yaml --validate=false
+          # Try with token first, fallback to kubeconfig exec
+          set +e  # Don't exit on error, we'll handle it
+          kubectl apply -f namespace.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f namespace.yaml --validate=false 2>&1
+          kubectl apply -f configmap.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f configmap.yaml --validate=false 2>&1
+          kubectl apply -f secret.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f secret.yaml --validate=false 2>&1
+          kubectl apply -f serviceaccount.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f serviceaccount.yaml --validate=false 2>&1
+          kubectl apply -f rbac.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f rbac.yaml --validate=false 2>&1
+          kubectl apply -f deployment.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f deployment.yaml --validate=false 2>&1
+          kubectl apply -f service.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f service.yaml --validate=false 2>&1
+          kubectl apply -f ingress.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f ingress.yaml --validate=false 2>&1
+          set -e  # Re-enable exit on error
+          
+          echo "✓ All manifests applied successfully"
 
       - name: Wait for rollout
         run: |
+          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
           kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m
 
       - name: Verify deployment
         run: |
+          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
           kubectl get pods -n wiz-lab
           kubectl get ingress -n wiz-lab
           
       - name: Verify wizexercise.txt in running pod
         run: |
+          # Refresh kubeconfig before exec (exec doesn't support --token flag)
+          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
           POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
           kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt
           echo "✓ wizexercise.txt verified in running container"

@@ -477,38 +477,56 @@ jobs:
       - name: Deploy to Kubernetes
         working-directory: kubernetes/manifests
         run: |
-          echo "Refreshing kubectl configuration..."
-          # Clear cache and regenerate kubeconfig to ensure fresh credentials
-          rm -f ~/.kube/cache/* 2>/dev/null || true
-          aws eks update-kubeconfig --name aws-security-lab-cluster --region ${{ env.AWS_REGION }}
+          echo "Setting up kubectl with direct token authentication..."
           
-          echo "Testing kubectl authentication..."
-          # Generate a fresh token and test
+          # Get cluster endpoint and certificate
+          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          
+          # Get fresh token
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          if kubectl get namespaces --token="$EKS_TOKEN" --request-timeout=10s &>/dev/null; then
-            echo "✓ kubectl authentication confirmed with token"
-          elif kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✓ kubectl authentication confirmed (using kubeconfig)"
+          # Create kubeconfig directory
+          mkdir -p ~/.kube
+          
+          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+          
+          # Verify kubeconfig was created correctly
+          if [ -f ~/.kube/config ] && grep -q "token:" ~/.kube/config; then
+            echo "✓ Kubeconfig created with token"
           else
-            echo "⚠️  kubectl test failed, but proceeding with deployment"
-            echo "Token length: ${#EKS_TOKEN}"
+            echo "❌ Kubeconfig creation failed!"
+            exit 1
+          fi
+          
+          # Clear cache
+          rm -f ~/.kube/cache/* 2>/dev/null || true
+          
+          echo "Testing kubectl authentication..."
+          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
+            echo "✓ kubectl authentication confirmed"
+          else
+            echo "⚠️  Authentication test failed"
+            echo "Debug info:"
+            echo "  Token length: ${#EKS_TOKEN}"
+            echo "  Cluster endpoint: $CLUSTER_ENDPOINT"
+            echo "  Kubeconfig exists: $([ -f ~/.kube/config ] && echo 'yes' || echo 'no')"
+            kubectl config view --minify 2>&1 | head -10 || true
+            echo "⚠️  Proceeding with deployment anyway..."
           fi
           
           echo ""
           echo "Deploying Kubernetes manifests..."
           # Apply with validation disabled to avoid OpenAPI schema download issues
-          # Try with token first, fallback to kubeconfig exec
-          set +e  # Don't exit on error, we'll handle it
-          kubectl apply -f namespace.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f namespace.yaml --validate=false 2>&1
-          kubectl apply -f configmap.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f configmap.yaml --validate=false 2>&1
-          kubectl apply -f secret.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f secret.yaml --validate=false 2>&1
-          kubectl apply -f serviceaccount.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f serviceaccount.yaml --validate=false 2>&1
-          kubectl apply -f rbac.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f rbac.yaml --validate=false 2>&1
-          kubectl apply -f deployment.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f deployment.yaml --validate=false 2>&1
-          kubectl apply -f service.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f service.yaml --validate=false 2>&1
-          kubectl apply -f ingress.yaml --validate=false --token="$EKS_TOKEN" 2>&1 || kubectl apply -f ingress.yaml --validate=false 2>&1
-          set -e  # Re-enable exit on error
+          kubectl apply -f namespace.yaml --validate=false
+          kubectl apply -f configmap.yaml --validate=false
+          kubectl apply -f secret.yaml --validate=false
+          kubectl apply -f serviceaccount.yaml --validate=false
+          kubectl apply -f rbac.yaml --validate=false
+          kubectl apply -f deployment.yaml --validate=false
+          kubectl apply -f service.yaml --validate=false
+          kubectl apply -f ingress.yaml --validate=false
           
           echo "✓ All manifests applied successfully"
 
@@ -523,27 +541,9 @@ jobs:
           # Get fresh token
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          # Create a kubeconfig file that uses the token directly (no exec command)
+          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
-          apiVersion: v1
-          kind: Config
-          clusters:
-          - cluster:
-              certificate-authority-data: $CLUSTER_CA
-              server: $CLUSTER_ENDPOINT
-            name: aws-security-lab-cluster
-          contexts:
-          - context:
-              cluster: aws-security-lab-cluster
-              user: aws-user
-            name: aws-security-lab-cluster
-          current-context: aws-security-lab-cluster
-          users:
-          - name: aws-user
-            user:
-              token: $EKS_TOKEN
-          EOF
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
           
           # Clear cache
           rm -f ~/.kube/cache/* 2>/dev/null || true
@@ -584,27 +584,9 @@ jobs:
           # Get fresh token
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          # Create a kubeconfig file that uses the token directly (no exec command)
+          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
-          apiVersion: v1
-          kind: Config
-          clusters:
-          - cluster:
-              certificate-authority-data: $CLUSTER_CA
-              server: $CLUSTER_ENDPOINT
-            name: aws-security-lab-cluster
-          contexts:
-          - context:
-              cluster: aws-security-lab-cluster
-              user: aws-user
-            name: aws-security-lab-cluster
-          current-context: aws-security-lab-cluster
-          users:
-          - name: aws-user
-            user:
-              token: $EKS_TOKEN
-          EOF
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
           
           # Clear cache
           rm -f ~/.kube/cache/* 2>/dev/null || true
@@ -633,27 +615,9 @@ jobs:
           # Get fresh token
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          # Create a kubeconfig file that uses the token directly (no exec command)
+          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
-          apiVersion: v1
-          kind: Config
-          clusters:
-          - cluster:
-              certificate-authority-data: $CLUSTER_CA
-              server: $CLUSTER_ENDPOINT
-            name: aws-security-lab-cluster
-          contexts:
-          - context:
-              cluster: aws-security-lab-cluster
-              user: aws-user
-            name: aws-security-lab-cluster
-          current-context: aws-security-lab-cluster
-          users:
-          - name: aws-user
-            user:
-              token: $EKS_TOKEN
-          EOF
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
           
           # Clear cache
           rm -f ~/.kube/cache/* 2>/dev/null || true

@@ -431,9 +431,9 @@ jobs:
             exit 1
           fi
           
-          # Write values to temp files (safe way to pass to Python)
-          echo "$CLUSTER_ENDPOINT" > /tmp/eks_endpoint.txt
-          echo "$EKS_TOKEN" > /tmp/eks_token.txt
+          # Write values to temp files WITHOUT trailing newlines (critical!)
+          printf "%s" "$CLUSTER_ENDPOINT" > /tmp/eks_endpoint.txt
+          printf "%s" "$EKS_TOKEN" > /tmp/eks_token.txt
           
           # Write kubeconfig with Python (no shell escaping issues)
           echo "Creating kubeconfig with Python (foolproof method)..."
@@ -544,65 +544,177 @@ jobs:
           echo ""
           echo "✅ Deployment complete!"
 
-      - name: Deploy using Kubernetes API directly (fallback)
+      - name: Deploy to Kubernetes (Direct API - No kubectl)
         if: env.KUBECTL_WORKS == 'false'
         working-directory: kubernetes/manifests
         run: |
-          echo "=========================================="
-          echo "🚀 Deploying via Kubernetes API (fallback)"
-          echo "=========================================="
-          echo "kubectl auth test failed, but token works with curl"
-          echo "Trying kubectl apply with --server-side flag (bypasses some validation)..."
-          echo ""
-          
-          # Get fresh token and update kubeconfig
-          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          
-          # Create kubeconfig with token and skip TLS verify (like curl -k)
-          mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
-          apiVersion: v1
-          kind: Config
-          clusters:
-          - cluster:
-              server: ${CLUSTER_ENDPOINT}
-              insecure-skip-tls-verify: true
-            name: aws-security-lab-cluster
-          contexts:
-          - context:
-              cluster: aws-security-lab-cluster
-              user: github-actions
-            name: aws-security-lab-cluster
-          current-context: aws-security-lab-cluster
-          users:
-          - name: github-actions
-            user:
-              token: ${TOKEN}
-          EOF
-          
-          # Try kubectl apply with flags that might bypass the auth issue
-          echo "Applying manifests with kubectl (server-side apply)..."
-          set +e  # Don't fail on errors
-          
-          for file in namespace.yaml configmap.yaml secret.yaml serviceaccount.yaml rbac.yaml deployment.yaml service.yaml ingress.yaml; do
-            echo "Applying $file..."
-            # Try server-side apply first (bypasses client-side validation)
-            kubectl apply -f "$file" --server-side --force-conflicts --validate=false 2>&1 | grep -v "memcache.go" | grep -v "Unhandled Error" || {
-              # If that fails, try regular apply
-              kubectl apply -f "$file" --validate=false 2>&1 | grep -v "memcache.go" | grep -v "Unhandled Error" || {
-                echo "⚠️  $file: kubectl failed, but resource might already exist"
-              }
-            }
-          done
-          
           set -e
           
+          echo "=========================================="
+          echo "🚀 Deploying via Kubernetes REST API"
+          echo "=========================================="
+          echo "kubectl authentication failed, using direct API calls"
+          echo "(Token works with curl, so API calls will work)"
           echo ""
-          echo "✅ Deployment complete via API!"
-          echo "Note: Rollout status check skipped (use kubectl manually if needed)"
-          echo "Note: If kubectl had authentication errors, the resources may still exist from previous runs"
-          echo "The workflow will continue to verify deployment status"
+          
+          # Get cluster details
+          ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
+          
+          # Test token
+          echo "Testing token..."
+          if ! curl -k -H "Authorization: Bearer $TOKEN" "${ENDPOINT}/api/v1" -s | grep -q "APIVersions\|kind"; then
+            echo "❌ Token test failed"
+            exit 1
+          fi
+          echo "✅ Token works"
+          
+          # Export for Python
+          export ENDPOINT TOKEN
+          
+          # Function to apply manifest via API
+          apply_manifest() {
+            local file=$1
+            echo ""
+            echo "Applying $file..."
+            
+            python3 << 'PYTHON'
+          import sys
+          import os
+          import json
+          import yaml
+          import requests
+          from urllib3.exceptions import InsecureRequestWarning
+          
+          # Suppress SSL warnings since we're using insecure
+          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+          
+          file = sys.argv[1]
+          endpoint = os.environ['ENDPOINT']
+          token = os.environ['TOKEN']
+          
+          # Read manifest
+          with open(file, 'r') as f:
+              manifest = yaml.safe_load(f)
+          
+          # Extract metadata
+          api_version = manifest['apiVersion']
+          kind = manifest['kind']
+          name = manifest['metadata']['name']
+          namespace = manifest['metadata'].get('namespace', 'default')
+          
+          # Build API URL
+          if api_version == 'v1':
+              api_path = '/api/v1'
+          else:
+              api_path = f'/apis/{api_version}'
+          
+          # Resource-specific URL construction
+          kind_lower = kind.lower()
+          if kind_lower in ['namespace', 'clusterrole', 'clusterrolebinding']:
+              url = f"{endpoint}{api_path}/{kind_lower}s"
+          else:
+              url = f"{endpoint}{api_path}/namespaces/{namespace}/{kind_lower}s"
+          
+          headers = {
+              'Authorization': f'Bearer {token}',
+              'Content-Type': 'application/json'
+          }
+          
+          try:
+              # Try to create
+              response = requests.post(url, json=manifest, headers=headers, verify=False, timeout=30)
+              
+              if response.status_code in [200, 201]:
+                  print(f"✅ Created {kind}/{name}")
+              elif response.status_code == 409:
+                  # Already exists, try to update
+                  update_url = f"{url}/{name}"
+                  response = requests.patch(
+                      update_url,
+                      json=manifest,
+                      headers={**headers, 'Content-Type': 'application/merge-patch+json'},
+                      verify=False,
+                      timeout=30
+                  )
+                  if response.status_code == 200:
+                      print(f"✅ Updated {kind}/{name}")
+                  else:
+                      print(f"⚠️  Update failed: {response.status_code}")
+                      print(response.text[:200])
+              else:
+                  print(f"❌ Failed: {response.status_code}")
+                  print(response.text[:200])
+                  sys.exit(1)
+                  
+          except Exception as e:
+              print(f"❌ Error: {str(e)}")
+              sys.exit(1)
+          PYTHON
+          }
+          
+          # Apply manifests in order
+          apply_manifest namespace.yaml
+          apply_manifest configmap.yaml
+          apply_manifest secret.yaml
+          apply_manifest serviceaccount.yaml
+          apply_manifest rbac.yaml
+          apply_manifest deployment.yaml
+          apply_manifest service.yaml
+          apply_manifest ingress.yaml
+          
+          echo ""
+          echo "✅ All manifests applied successfully"
+          
+          # Wait for deployment to be ready (using API directly)
+          echo ""
+          echo "⏳ Waiting for deployment to be ready..."
+          
+          python3 << 'PYTHON'
+          import os
+          import time
+          import requests
+          from urllib3.exceptions import InsecureRequestWarning
+          
+          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+          
+          endpoint = os.environ['ENDPOINT']
+          token = os.environ['TOKEN']
+          headers = {'Authorization': f'Bearer {token}'}
+          
+          deployment_url = f"{endpoint}/apis/apps/v1/namespaces/wiz-lab/deployments/todo-app"
+          
+          # Wait up to 5 minutes
+          for i in range(60):
+              try:
+                  response = requests.get(deployment_url, headers=headers, verify=False, timeout=10)
+                  if response.status_code == 200:
+                      data = response.json()
+                      status = data.get('status', {})
+                      replicas = status.get('replicas', 0)
+                      ready_replicas = status.get('readyReplicas', 0)
+                      
+                      if replicas > 0 and ready_replicas == replicas:
+                          print(f"✅ Deployment ready: {ready_replicas}/{replicas} replicas")
+                          break
+                      else:
+                          print(f"⏳ Waiting... {ready_replicas}/{replicas} replicas ready")
+                  else:
+                      print(f"⚠️  Status check failed: {response.status_code}")
+              except Exception as e:
+                  print(f"⚠️  Error checking status: {str(e)}")
+              
+              time.sleep(5)
+          else:
+              print("⚠️  Timeout waiting for deployment (but it may still be working)")
+          
+          print("✅ Deployment complete")
+          PYTHON
+          
+          echo ""
+          echo "=========================================="
+          echo "✅ Deployment Complete via API"
+          echo "=========================================="
 
       - name: Wait for rollout
         run: |

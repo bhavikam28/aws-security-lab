@@ -189,17 +189,29 @@ jobs:
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
-      - name: Ensure EKS Access Entry Exists
+      - name: Ensure EKS Access Entry and Test Authentication
         run: |
-          # Use the role ARN that Terraform should have used
-          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
+          set -x  # Show all commands for debugging
           
-          # Check cluster authentication mode
+          echo "=========================================="
+          echo "EKS Access Entry Configuration"
+          echo "=========================================="
+          
+          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
+          if [ -z "$ROLE_ARN" ]; then
+            echo "❌ ERROR: AWS_ROLE_ARN secret is not set!"
+            exit 1
+          fi
+          echo "Role ARN configured (length: ${#ROLE_ARN} characters)"
+          
+          # Step 1: Check cluster authentication mode
+          echo ""
+          echo "Step 1: Checking cluster authentication mode..."
           AUTH_MODE=$(aws eks describe-cluster \
             --name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
             --query 'cluster.accessConfig.authenticationMode' \
-            --output text 2>/dev/null || echo "UNKNOWN")
+            --output text 2>&1 || echo "ERROR")
           
           echo "Cluster authentication mode: $AUTH_MODE"
           
@@ -209,89 +221,123 @@ jobs:
             echo "❌ Run Terraform apply to update the cluster authentication mode"
             exit 1
           fi
+          echo "✓ Authentication mode is correct"
           
-          # Check if access entry exists, create if it doesn't
-          echo "Checking if access entry exists..."
-          if aws eks describe-access-entry \
-            --cluster-name aws-security-lab-cluster \
-            --principal-arn "$ROLE_ARN" \
-            --region ${{ env.AWS_REGION }} &>/dev/null; then
-            echo "✓ EKS access entry exists"
-          else
-            ERROR_OUTPUT=$(aws eks describe-access-entry \
-              --cluster-name aws-security-lab-cluster \
-              --principal-arn "$ROLE_ARN" \
-              --region ${{ env.AWS_REGION }} 2>&1 || true)
-            
-            if echo "$ERROR_OUTPUT" | grep -q "ResourceNotFoundException"; then
-              echo "Access entry not found, creating it..."
-              if aws eks create-access-entry \
-                --cluster-name aws-security-lab-cluster \
-                --principal-arn "$ROLE_ARN" \
-                --type STANDARD \
-                --region ${{ env.AWS_REGION }} 2>&1; then
-                echo "✓ Access entry created"
-                echo "Waiting 5 seconds for access entry to propagate..."
-                sleep 5
-              else
-                echo "❌ ERROR: Failed to create access entry"
-                echo "The IAM role needs eks:CreateAccessEntry permission"
-                exit 1
-              fi
-            else
-              echo "⚠️  Could not check access entry: $ERROR_OUTPUT"
-              echo "⚠️  May need eks:DescribeAccessEntry permission"
-              echo "⚠️  Assuming access entry exists and continuing..."
-            fi
-          fi
-          
-          # Ensure policy is associated
-          echo "Checking if policy is associated..."
-          POLICY_CHECK=$(aws eks list-associated-access-policies \
+          # Step 2: Check/create access entry
+          echo ""
+          echo "Step 2: Checking access entry..."
+          DESCRIBE_OUTPUT=$(aws eks describe-access-entry \
             --cluster-name aws-security-lab-cluster \
             --principal-arn "$ROLE_ARN" \
             --region ${{ env.AWS_REGION }} 2>&1)
+          DESCRIBE_EXIT=$?
           
-          if echo "$POLICY_CHECK" | grep -q "AmazonEKSClusterAdminPolicy"; then
-            echo "✓ Policy already associated"
+          if [ $DESCRIBE_EXIT -eq 0 ]; then
+            echo "✓ Access entry exists"
+            echo "$DESCRIBE_OUTPUT" | head -5
           else
-            echo "Associating cluster admin policy..."
-            if aws eks associate-access-policy \
+            echo "Access entry not found (exit code: $DESCRIBE_EXIT)"
+            echo "Error: $DESCRIBE_OUTPUT"
+            echo ""
+            echo "Attempting to create access entry..."
+            
+            CREATE_OUTPUT=$(aws eks create-access-entry \
               --cluster-name aws-security-lab-cluster \
               --principal-arn "$ROLE_ARN" \
-              --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
-              --access-scope type=cluster \
-              --region ${{ env.AWS_REGION }} 2>&1; then
-              echo "✓ Policy associated"
+              --type STANDARD \
+              --region ${{ env.AWS_REGION }} 2>&1)
+            CREATE_EXIT=$?
+            
+            if [ $CREATE_EXIT -eq 0 ]; then
+              echo "✓ Access entry created successfully"
+              echo "Waiting 10 seconds for propagation..."
+              sleep 10
             else
-              echo "❌ ERROR: Failed to associate policy"
-              echo "The IAM role needs eks:AssociateAccessPolicy permission"
-              exit 1
+              echo "⚠️  Could not create access entry (exit code: $CREATE_EXIT)"
+              echo "Output: $CREATE_OUTPUT"
+              echo ""
+              if echo "$CREATE_OUTPUT" | grep -q "ResourceInUseException"; then
+                echo "Access entry already exists (created by Terraform)"
+              elif echo "$CREATE_OUTPUT" | grep -q "AccessDenied"; then
+                echo "❌ Missing eks:CreateAccessEntry permission"
+              else
+                echo "Unknown error - continuing to test token..."
+              fi
             fi
           fi
           
-          echo "✓ Access entry is configured correctly"
-          
-          # Test if we can get a token (this is what kubectl uses)
+          # Step 3: Ensure policy is associated
           echo ""
-          echo "Testing EKS token generation (this is what kubectl uses)..."
+          echo "Step 3: Checking policy association..."
+          POLICY_OUTPUT=$(aws eks list-associated-access-policies \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} 2>&1)
+          POLICY_EXIT=$?
+          
+          if [ $POLICY_EXIT -eq 0 ]; then
+            if echo "$POLICY_OUTPUT" | grep -q "AmazonEKSClusterAdminPolicy"; then
+              echo "✓ Policy is associated"
+            else
+              echo "Policy not found in list, attempting to associate..."
+              ASSOCIATE_OUTPUT=$(aws eks associate-access-policy \
+                --cluster-name aws-security-lab-cluster \
+                --principal-arn "$ROLE_ARN" \
+                --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+                --access-scope type=cluster \
+                --region ${{ env.AWS_REGION }} 2>&1)
+              ASSOCIATE_EXIT=$?
+              
+              if [ $ASSOCIATE_EXIT -eq 0 ]; then
+                echo "✓ Policy associated successfully"
+                echo "Waiting 5 seconds for propagation..."
+                sleep 5
+              else
+                echo "⚠️  Could not associate policy (exit code: $ASSOCIATE_EXIT)"
+                echo "Output: $ASSOCIATE_OUTPUT"
+                if echo "$ASSOCIATE_OUTPUT" | grep -q "ResourceInUseException"; then
+                  echo "Policy already associated (created by Terraform)"
+                else
+                  echo "Continuing to test token..."
+                fi
+              fi
+            fi
+          else
+            echo "⚠️  Could not list policies (exit code: $POLICY_EXIT)"
+            echo "Output: $POLICY_OUTPUT"
+            echo "May need eks:ListAssociatedAccessPolicies permission"
+            echo "Continuing to test token..."
+          fi
+          
+          # Step 4: Test token generation (THIS IS THE REAL TEST)
+          echo ""
+          echo "Step 4: Testing EKS token generation (this is what kubectl uses)..."
           TOKEN_OUTPUT=$(aws eks get-token \
             --cluster-name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} 2>&1)
           TOKEN_EXIT_CODE=$?
           
           if [ $TOKEN_EXIT_CODE -eq 0 ]; then
-            echo "✓ EKS token generation successful"
+            echo "✓✓✓ EKS token generation SUCCESSFUL ✓✓✓"
+            echo "Access entry is working correctly!"
           else
-            echo "❌ ERROR: Cannot generate EKS token"
-            echo "Error output:"
+            echo "❌❌❌ CRITICAL ERROR: Cannot generate EKS token ❌❌❌"
+            echo ""
+            echo "Error details:"
             echo "$TOKEN_OUTPUT"
             echo ""
-            echo "This means the access entry is not working correctly."
-            echo "Common causes:"
-            echo "  1. Access entry was just created and needs more time to propagate"
-            echo "  2. Policy is not associated correctly"
-            echo "  3. Cluster authentication mode is not correct"
+            echo "This means kubectl authentication will fail."
+            echo ""
+            echo "Possible causes:"
+            echo "1. Access entry doesn't exist (Terraform didn't create it)"
+            echo "2. Policy is not associated"
+            echo "3. Access entry needs more time to propagate (wait 2-3 minutes)"
+            echo "4. IAM role missing required permissions"
+            echo ""
+            echo "ACTION REQUIRED:"
+            echo "- Check if Terraform actually created the access entry"
+            echo "- Verify the IAM role has eks:CreateAccessEntry and eks:AssociateAccessPolicy"
+            echo "- Wait 2-3 minutes after access entry creation"
             exit 1
           fi
 

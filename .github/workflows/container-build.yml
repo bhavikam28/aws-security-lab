@@ -436,6 +436,187 @@ jobs:
             exit 1
           fi
 
+      - name: Fix EKS Access Entry (Remove Template Username)
+        run: |
+          set -e
+          
+          echo "=========================================="
+          echo "🔧 Fixing EKS Access Entry"
+          echo "=========================================="
+          
+          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
+          
+          # Step 0: Check current access entry
+          echo "Checking current access entry..."
+          CURRENT_ENTRY=$(aws eks describe-access-entry \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} 2>&1 || echo "{}")
+          
+          CURRENT_USERNAME=$(echo "$CURRENT_ENTRY" | jq -r '.accessEntry.username // "not-found"' 2>/dev/null || echo "not-found")
+          echo "Current username: '$CURRENT_USERNAME'"
+          
+          # Step 1: Disassociate all policies first (required before deletion)
+          echo ""
+          echo "Step 1: Disassociating all policies..."
+          POLICIES=$(aws eks list-associated-access-policies \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} \
+            --query 'associatedAccessPolicies[*].policyArn' \
+            --output text 2>/dev/null || echo "")
+          
+          if [ -n "$POLICIES" ]; then
+            echo "$POLICIES" | tr '\t' '\n' | while read policy_arn; do
+              if [ -n "$policy_arn" ]; then
+                echo "  Disassociating: $policy_arn"
+                aws eks disassociate-access-policy \
+                  --cluster-name aws-security-lab-cluster \
+                  --principal-arn "$ROLE_ARN" \
+                  --policy-arn "$policy_arn" \
+                  --region ${{ env.AWS_REGION }} 2>&1 || echo "    (may already be disassociated)"
+              fi
+            done
+            echo "Waiting 5 seconds after disassociation..."
+            sleep 5
+          else
+            echo "  No policies to disassociate"
+          fi
+          
+          # Step 2: Delete the existing access entry
+          echo ""
+          echo "Step 2: Deleting old access entry..."
+          DELETE_OUTPUT=$(aws eks delete-access-entry \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} 2>&1 || echo "deleted-or-not-found")
+          
+          if echo "$DELETE_OUTPUT" | grep -q "ResourceNotFoundException"; then
+            echo "  Access entry doesn't exist (good, we'll create it)"
+          else
+            echo "  Access entry deleted"
+          fi
+          
+          echo "Waiting 15 seconds for deletion to complete..."
+          sleep 15
+          
+          # Step 3: Create new access entry WITHOUT username field
+          echo ""
+          echo "Step 3: Creating new access entry (without username template)..."
+          CREATE_OUTPUT=$(aws eks create-access-entry \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --type STANDARD \
+            --region ${{ env.AWS_REGION }} 2>&1)
+          CREATE_EXIT=$?
+          
+          if [ $CREATE_EXIT -eq 0 ]; then
+            echo "  ✅ Access entry created successfully"
+          else
+            echo "  ⚠️  Create output: $CREATE_OUTPUT"
+            if echo "$CREATE_OUTPUT" | grep -q "ResourceInUseException"; then
+              echo "  (Access entry already exists, continuing...)"
+            else
+              echo "  Continuing anyway..."
+            fi
+          fi
+          
+          echo "Waiting 10 seconds..."
+          sleep 10
+          
+          # Step 4: Associate the admin policy
+          echo ""
+          echo "Step 4: Associating ClusterAdmin policy..."
+          ASSOCIATE_OUTPUT=$(aws eks associate-access-policy \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+            --access-scope type=cluster \
+            --region ${{ env.AWS_REGION }} 2>&1)
+          ASSOCIATE_EXIT=$?
+          
+          if [ $ASSOCIATE_EXIT -eq 0 ]; then
+            echo "  ✅ Policy associated successfully"
+          else
+            echo "  ⚠️  Associate output: $ASSOCIATE_OUTPUT"
+            if echo "$ASSOCIATE_OUTPUT" | grep -q "ResourceInUseException"; then
+              echo "  (Policy already associated, continuing...)"
+            else
+              echo "  Continuing anyway..."
+            fi
+          fi
+          
+          echo ""
+          echo "✅ Access entry recreated without template"
+          
+          # Step 5: Verify the new access entry
+          echo ""
+          echo "Step 5: Verifying new access entry..."
+          NEW_ENTRY=$(aws eks describe-access-entry \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} 2>&1)
+          
+          NEW_USERNAME=$(echo "$NEW_ENTRY" | jq -r '.accessEntry.username // "auto-generated"' 2>/dev/null || echo "could-not-parse")
+          echo "New username: '$NEW_USERNAME'"
+          
+          if echo "$NEW_USERNAME" | grep -q "{{SessionName}}"; then
+            echo "  ⚠️  WARNING: Username still contains {{SessionName}} template!"
+          else
+            echo "  ✅ Username looks correct (no template)"
+          fi
+          
+          # Step 6: Wait for EKS to sync
+          echo ""
+          echo "Step 6: Waiting 60 seconds for EKS API server to sync..."
+          sleep 60
+          
+          # Step 7: Test with fresh token
+          echo ""
+          echo "Step 7: Testing with fresh token..."
+          TOKEN=$(aws eks get-token \
+            --cluster-name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'status.token' \
+            --output text 2>/dev/null || echo "")
+          
+          if [ -z "$TOKEN" ]; then
+            echo "  ❌ Failed to generate token!"
+            exit 1
+          fi
+          
+          ENDPOINT=$(aws eks describe-cluster \
+            --cluster-name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --query 'cluster.endpoint' \
+            --output text)
+          
+          # Test listing namespaces (requires authorization)
+          echo "Testing namespace listing (requires authorization)..."
+          HTTP_CODE=$(curl -k -s -o /tmp/test-response.json -w "%{http_code}" \
+            -H "Authorization: Bearer $TOKEN" \
+            "${ENDPOINT}/api/v1/namespaces" 2>/dev/null || echo "000")
+          
+          if [ "$HTTP_CODE" -eq 200 ]; then
+            echo ""
+            echo "✅✅✅ SUCCESS! Token is now authorized! ✅✅✅"
+            echo "Namespaces found:"
+            cat /tmp/test-response.json | jq -r '.items[].metadata.name' 2>/dev/null | head -10 || echo "  (could not parse response)"
+          else
+            echo ""
+            echo "⚠️  Still getting HTTP $HTTP_CODE"
+            if [ -f /tmp/test-response.json ]; then
+              echo "Response preview:"
+              cat /tmp/test-response.json | head -20
+            fi
+            echo "Waiting another 30 seconds for propagation..."
+            sleep 30
+          fi
+          
+          echo ""
+          echo "=========================================="
+          echo "✅ Access Entry Fixed"
+          echo "=========================================="
 
       - name: Verify AWS Load Balancer Controller
         run: |

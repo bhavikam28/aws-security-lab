@@ -140,177 +140,8 @@ jobs:
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
 
-      - name: Verify EKS Access Entry
-        run: |
-          set -e
-          
-          echo "=========================================="
-          echo "🔍 Verifying EKS Access Entry"
-          echo "=========================================="
-          
-          # Get the actual assumed role ARN (includes session name)
-          ASSUMED_ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
-          echo "Assumed role ARN: $ASSUMED_ROLE_ARN"
-          
-          # Extract base role ARN from assumed role ARN
-          # Format: arn:aws:sts::ACCOUNT:assumed-role/ROLE_NAME/SESSION_NAME
-          # Convert to: arn:aws:iam::ACCOUNT:role/ROLE_NAME
-          BASE_ROLE_ARN=$(echo "$ASSUMED_ROLE_ARN" | sed 's|arn:aws:sts::|arn:aws:iam::|' | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
-          echo "Base role ARN: $BASE_ROLE_ARN"
-          
-          CLUSTER_NAME="aws-security-lab-cluster"
-          REGION="${{ env.AWS_REGION }}"
-          
-          echo "Cluster: $CLUSTER_NAME"
-          echo "Region: $REGION"
-          echo ""
-          
-          echo "Step 1: Checking access entry with base role ARN..."
-          ACCESS_ENTRY_EXISTS=false
-          ACCESS_ENTRY_BROKEN=false
-          
-          if aws eks describe-access-entry \
-            --cluster-name $CLUSTER_NAME \
-            --principal-arn "$BASE_ROLE_ARN" \
-            --region $REGION &>/dev/null; then
-            echo "✓ Access entry exists for base role"
-            ACCESS_ENTRY_EXISTS=true
-            
-            # Check if username contains template variable (this is a bug)
-            ACCESS_ENTRY_JSON=$(aws eks describe-access-entry \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --region $REGION \
-              --output json)
-            ACCESS_USERNAME=$(echo "$ACCESS_ENTRY_JSON" | jq -r '.accessEntry.username // "N/A"')
-            
-            if echo "$ACCESS_USERNAME" | grep -q "{{SessionName}}"; then
-              echo "⚠️  CRITICAL: Access entry username contains template variable: $ACCESS_USERNAME"
-              echo "⚠️  This will cause authentication to fail. Fixing by recreating access entry..."
-              ACCESS_ENTRY_BROKEN=true
-            else
-              echo "✓ Access entry username is valid: $ACCESS_USERNAME"
-            fi
-          else
-            echo "⚠️  Access entry not found for $BASE_ROLE_ARN"
-            echo "Listing all access entries..."
-            aws eks list-access-entries \
-              --cluster-name $CLUSTER_NAME \
-              --region $REGION \
-              --output table || true
-          fi
-          
-          # Fix broken access entry
-          if [ "$ACCESS_ENTRY_BROKEN" = true ]; then
-            echo ""
-            echo "Fixing broken access entry..."
-            
-            # Disassociate all policies first
-            echo "Disassociating policies..."
-            POLICIES=$(aws eks list-associated-access-policies \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --region $REGION \
-              --query 'associatedAccessPolicies[*].policyArn' \
-              --output text 2>/dev/null || echo "")
-            
-            if [ -n "$POLICIES" ]; then
-              echo "$POLICIES" | tr '\t' '\n' | while read -r POLICY_ARN; do
-                if [ -n "$POLICY_ARN" ] && [ "$POLICY_ARN" != "None" ]; then
-                  echo "Disassociating policy: $POLICY_ARN"
-                  aws eks disassociate-access-policy \
-                    --cluster-name $CLUSTER_NAME \
-                    --principal-arn "$BASE_ROLE_ARN" \
-                    --policy-arn "$POLICY_ARN" \
-                    --region $REGION 2>/dev/null || true
-                fi
-              done
-            fi
-            
-            # Delete the broken access entry
-            echo "Deleting broken access entry..."
-            aws eks delete-access-entry \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --region $REGION || true
-            
-            echo "Waiting 10 seconds for deletion to propagate..."
-            sleep 10
-            
-            ACCESS_ENTRY_EXISTS=false
-          fi
-          
-          # Create access entry if it doesn't exist
-          if [ "$ACCESS_ENTRY_EXISTS" = false ]; then
-            echo ""
-            echo "Creating new access entry (without username - EKS will auto-generate)..."
-            aws eks create-access-entry \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --type STANDARD \
-              --region $REGION || {
-              echo "⚠️  Failed to create access entry"
-              return 1
-            }
-            echo "✓ Access entry created"
-            
-            echo "Waiting 5 seconds for access entry to be ready..."
-            sleep 5
-          fi
-          
-          echo ""
-          echo "Step 2: Checking policy association..."
-          POLICY_ASSOCIATED=false
-          if aws eks list-associated-access-policies \
-            --cluster-name $CLUSTER_NAME \
-            --principal-arn "$BASE_ROLE_ARN" \
-            --region $REGION \
-            --query 'associatedAccessPolicies[*].policyArn' \
-            --output text 2>/dev/null | grep -q "AmazonEKSClusterAdminPolicy"; then
-            echo "✓ ClusterAdmin policy is associated"
-            POLICY_ASSOCIATED=true
-          else
-            echo "⚠️  Policy not associated, associating now..."
-          fi
-          
-          # Associate policy if not associated
-          if [ "$POLICY_ASSOCIATED" = false ]; then
-            echo "Associating AmazonEKSClusterAdminPolicy..."
-            aws eks associate-access-policy \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --policy-arn "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy" \
-              --access-scope type=cluster \
-              --region $REGION || {
-              echo "⚠️  Failed to associate policy"
-              return 1
-            }
-            echo "✓ Policy associated"
-            echo "Waiting 5 seconds for policy association to propagate..."
-            sleep 5
-          fi
-          
-          echo ""
-          echo "Step 3: Testing token generation..."
-          if TOKEN=$(aws eks get-token \
-            --cluster-name $CLUSTER_NAME \
-            --region $REGION \
-            --query 'status.token' \
-            --output text 2>/dev/null); then
-            echo "✓ Token generated successfully (length: ${#TOKEN} chars)"
-          else
-            echo "⚠️  Token generation failed"
-          fi
-          
-          echo ""
-          echo "=========================================="
-          echo "✅ Verification complete"
-          echo "=========================================="
-          echo ""
-          echo "⚠️  CRITICAL: Access entries can take 2-5 minutes to propagate to EKS API server"
-          echo "⚠️  Waiting 120 seconds (2 minutes) for full propagation..."
-          sleep 120
-          echo "✓ Wait complete, proceeding to deployment"
+      - name: Install Python dependencies
+        run: pip install pyyaml
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -341,7 +172,129 @@ jobs:
           sed -i "s|MONGODB_PRIVATE_IP|${{ steps.mongodb-ip.outputs.MONGODB_IP }}|g" secret.yaml
           echo "✓ Manifests updated"
 
-      - name: Deploy to Kubernetes with retry logic
+      # ============================================================
+      # THE KEY FIX: Don't recreate access entries!
+      # The {{SessionName}} template is CORRECT and EXPECTED behavior.
+      # Just ensure the access entry exists and wait for propagation.
+      # ============================================================
+      - name: Verify EKS Access Entry (Read-Only Check)
+        id: verify-access
+        run: |
+          set -e
+          
+          echo "=========================================="
+          echo "🔍 Verifying EKS Access Entry (Read-Only)"
+          echo "=========================================="
+          
+          CLUSTER_NAME="aws-security-lab-cluster"
+          REGION="${{ env.AWS_REGION }}"
+          
+          # Get the base role ARN (not assumed role ARN)
+          ASSUMED_ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+          echo "Assumed role ARN: $ASSUMED_ROLE_ARN"
+          
+          # Convert assumed role ARN to base role ARN
+          BASE_ROLE_ARN=$(echo "$ASSUMED_ROLE_ARN" | sed 's|arn:aws:sts::|arn:aws:iam::|' | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
+          echo "Base role ARN: $BASE_ROLE_ARN"
+          
+          # Check if access entry exists
+          if aws eks describe-access-entry \
+            --cluster-name $CLUSTER_NAME \
+            --principal-arn "$BASE_ROLE_ARN" \
+            --region $REGION &>/dev/null; then
+            
+            echo "✓ Access entry exists"
+            
+            # Get details
+            ACCESS_ENTRY=$(aws eks describe-access-entry \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$BASE_ROLE_ARN" \
+              --region $REGION \
+              --output json)
+            
+            USERNAME=$(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.username // "N/A"')
+            echo "  Username: $USERNAME"
+            
+            # NOTE: {{SessionName}} template is EXPECTED behavior - don't try to "fix" it!
+            if echo "$USERNAME" | grep -q "{{SessionName}}"; then
+              echo "  ℹ️  Username contains {{SessionName}} template - this is NORMAL!"
+              echo "  ℹ️  AWS EKS replaces this at runtime with your actual session name."
+            fi
+            
+            # Check policy association
+            POLICIES=$(aws eks list-associated-access-policies \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$BASE_ROLE_ARN" \
+              --region $REGION \
+              --query 'associatedAccessPolicies[*].policyArn' \
+              --output text 2>/dev/null || echo "")
+            
+            if echo "$POLICIES" | grep -q "AmazonEKSClusterAdminPolicy"; then
+              echo "✓ ClusterAdmin policy is associated"
+            else
+              echo "⚠️  ClusterAdmin policy not found, associating..."
+              aws eks associate-access-policy \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN" \
+                --policy-arn "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy" \
+                --access-scope type=cluster \
+                --region $REGION || true
+              echo "✓ Policy associated"
+            fi
+          else
+            echo "⚠️  Access entry not found!"
+            echo "Creating access entry..."
+            
+            aws eks create-access-entry \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$BASE_ROLE_ARN" \
+              --type STANDARD \
+              --region $REGION
+            
+            echo "Associating policy..."
+            aws eks associate-access-policy \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$BASE_ROLE_ARN" \
+              --policy-arn "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy" \
+              --access-scope type=cluster \
+              --region $REGION
+            
+            echo "✓ Access entry created and policy associated"
+          fi
+          
+          echo ""
+          echo "=========================================="
+          echo "✅ Verification complete"
+          echo "=========================================="
+
+      # ============================================================
+      # THE KEY FIX: Long wait for EKS propagation
+      # EKS access entries can take 2-5 MINUTES to propagate!
+      # ============================================================
+      - name: Wait for EKS Access Entry Propagation
+        run: |
+          echo "=========================================="
+          echo "⏳ Waiting for EKS API Server Sync"
+          echo "=========================================="
+          echo ""
+          echo "EKS access entries can take 2-5 minutes to propagate."
+          echo "Waiting 180 seconds (3 minutes) for full propagation..."
+          echo ""
+          
+          # Show progress
+          for i in 1 2 3 4 5 6; do
+            echo "  $((i * 30)) seconds elapsed..."
+            sleep 30
+          done
+          
+          echo ""
+          echo "✓ Wait complete, proceeding to deployment"
+
+      # ============================================================
+      # THE KEY FIX: Proper deployment with retry logic
+      # Uses aws eks update-kubeconfig with exec auth (most reliable)
+      # ============================================================
+      - name: Deploy to Kubernetes
         working-directory: kubernetes/manifests
         run: |
           set -e
@@ -352,295 +305,82 @@ jobs:
           
           CLUSTER_NAME="aws-security-lab-cluster"
           REGION="${{ env.AWS_REGION }}"
-          MAX_ATTEMPTS=5
+          MAX_ATTEMPTS=10
           
-          deploy_with_kubectl() {
+          # Function to test authentication and apply manifests
+          deploy() {
             local attempt=$1
             
             echo ""
             echo "Deployment attempt $attempt of $MAX_ATTEMPTS..."
             
-            # Get cluster info and generate fresh token
-            CLUSTER_ENDPOINT=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.endpoint' --output text)
-            CLUSTER_CA=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.certificateAuthority.data' --output text)
+            # Clear any existing kubeconfig cache
+            rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
             
-            # Extract token using jq (more reliable than --query)
-            TOKEN_JSON=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json)
-            EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token // empty')
-            
-            if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ] || [ "$EKS_TOKEN" = "" ]; then
-              echo "❌ Failed to generate token"
-              echo "Token JSON output:"
-              echo "$TOKEN_JSON" | head -5
-              return 1
-            fi
-            
-            echo "Token generated: ${#EKS_TOKEN} chars"
-            echo "Token preview: ${EKS_TOKEN:0:20}..."
-            
-            # Verify access entry exists and is correct
-            # IMPORTANT: Extract base role ARN from assumed role ARN
-            # Access entries are created with base role ARN, not assumed role ARN
-            echo ""
-            echo "Verifying access entry..."
-            ASSUMED_ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
-            echo "Assumed role ARN: $ASSUMED_ROLE_ARN"
-            
-            # Extract base role ARN from assumed role ARN
-            # Format: arn:aws:sts::ACCOUNT:assumed-role/ROLE_NAME/SESSION_NAME
-            # Convert to: arn:aws:iam::ACCOUNT:role/ROLE_NAME
-            # Note: EKS access entries can be created with either iam:: or sts:: prefix
-            BASE_ROLE_ARN_IAM=$(echo "$ASSUMED_ROLE_ARN" | sed 's|arn:aws:sts::|arn:aws:iam::|' | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
-            BASE_ROLE_ARN_STS=$(echo "$ASSUMED_ROLE_ARN" | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
-            echo "Base role ARN (IAM format): $BASE_ROLE_ARN_IAM"
-            echo "Base role ARN (STS format): $BASE_ROLE_ARN_STS"
-            
-            # Try IAM format first, then STS format
-            BASE_ROLE_ARN="$BASE_ROLE_ARN_IAM"
-            if ! aws eks describe-access-entry \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN_IAM" \
-              --region $REGION &>/dev/null; then
-              # Try STS format
-              if aws eks describe-access-entry \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN_STS" \
-                --region $REGION &>/dev/null; then
-                BASE_ROLE_ARN="$BASE_ROLE_ARN_STS"
-                echo "Found access entry with STS format ARN"
-              fi
-            else
-              echo "Found access entry with IAM format ARN"
-            fi
-            echo "Using base role ARN: $BASE_ROLE_ARN"
-            
-            ACCESS_ENTRY_EXISTS=false
-            ACCESS_ENTRY_BROKEN=false
-            
-            if aws eks describe-access-entry \
-              --cluster-name $CLUSTER_NAME \
-              --principal-arn "$BASE_ROLE_ARN" \
-              --region $REGION &>/dev/null; then
-              echo "✓ Access entry exists for base role"
-              ACCESS_ENTRY_EXISTS=true
-              
-              ACCESS_ENTRY=$(aws eks describe-access-entry \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN" \
-                --region $REGION \
-                --output json)
-              ACCESS_USERNAME=$(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.username // "N/A"')
-              ACCESS_GROUPS=$(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.kubernetesGroups[] // empty' | tr '\n' ',' | sed 's/,$//')
-              echo "Access entry username: $ACCESS_USERNAME"
-              if [ -n "$ACCESS_GROUPS" ]; then
-                echo "Access entry groups: $ACCESS_GROUPS"
-              fi
-              
-              # Check if username contains template variable (this is a bug)
-              if echo "$ACCESS_USERNAME" | grep -q "{{SessionName}}"; then
-                echo "⚠️  CRITICAL: Access entry username contains template variable: $ACCESS_USERNAME"
-                echo "⚠️  This will cause authentication to fail. Fixing now..."
-                ACCESS_ENTRY_BROKEN=true
-              fi
-            else
-              echo "⚠️  WARNING: Access entry not found for $BASE_ROLE_ARN"
-              echo "This might be why authentication is failing"
-            fi
-            
-            # Fix broken access entry
-            if [ "$ACCESS_ENTRY_BROKEN" = true ]; then
-              echo ""
-              echo "🔧 Fixing broken access entry..."
-              
-              # Disassociate all policies first
-              echo "Disassociating policies..."
-              POLICIES=$(aws eks list-associated-access-policies \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN" \
-                --region $REGION \
-                --query 'associatedAccessPolicies[*].policyArn' \
-                --output text 2>/dev/null || echo "")
-              
-              if [ -n "$POLICIES" ] && [ "$POLICIES" != "None" ]; then
-                echo "$POLICIES" | tr '\t' '\n' | while read -r POLICY_ARN; do
-                  if [ -n "$POLICY_ARN" ] && [ "$POLICY_ARN" != "None" ]; then
-                    echo "Disassociating policy: $POLICY_ARN"
-                    aws eks disassociate-access-policy \
-                      --cluster-name $CLUSTER_NAME \
-                      --principal-arn "$BASE_ROLE_ARN" \
-                      --policy-arn "$POLICY_ARN" \
-                      --region $REGION 2>/dev/null || true
-                  fi
-                done
-              fi
-              
-              # Delete the broken access entry
-              echo "Deleting broken access entry..."
-              aws eks delete-access-entry \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN" \
-                --region $REGION || true
-              
-              echo "Waiting 15 seconds for deletion to propagate..."
-              sleep 15
-              
-              # Create new access entry (without username - EKS will auto-generate)
-              echo "Creating new access entry (without username - EKS will auto-generate)..."
-              aws eks create-access-entry \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN" \
-                --type STANDARD \
-                --region $REGION || {
-                echo "⚠️  Failed to create access entry"
-                return 1
-              }
-              echo "✓ Access entry created"
-              
-              # Associate the ClusterAdmin policy
-              echo "Associating AmazonEKSClusterAdminPolicy..."
-              aws eks associate-access-policy \
-                --cluster-name $CLUSTER_NAME \
-                --principal-arn "$BASE_ROLE_ARN" \
-                --policy-arn "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy" \
-                --access-scope type=cluster \
-                --region $REGION || {
-                echo "⚠️  Failed to associate policy"
-                return 1
-              }
-              echo "✓ Policy associated"
-              
-              echo "Waiting 30 seconds for access entry and policy to fully propagate..."
-              sleep 30
-              
-              # Regenerate token after fixing access entry
-              echo "Regenerating token after access entry fix..."
-              TOKEN_JSON=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json)
-              EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token // empty')
-              
-              if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ] || [ "$EKS_TOKEN" = "" ]; then
-                echo "❌ Failed to generate token after fix"
-                return 1
-              fi
-              
-              echo "✓ New token generated: ${#EKS_TOKEN} chars"
-            fi
-            
-            # Create kubeconfig using aws eks update-kubeconfig then replace exec with direct token
-            mkdir -p ~/.kube
+            # Use AWS's recommended method - this creates exec-based kubeconfig
+            # that fetches fresh tokens on each kubectl call
             aws eks update-kubeconfig \
               --name $CLUSTER_NAME \
               --region $REGION \
               --alias eks-cluster
             
-            # Write Python script to file (avoids YAML heredoc issues)
-            echo 'import yaml' > /tmp/fix_kubeconfig.py
-            echo 'kubeconfig_path = "/home/runner/.kube/config"' >> /tmp/fix_kubeconfig.py
-            echo 'token = "'"$EKS_TOKEN"'"' >> /tmp/fix_kubeconfig.py
-            echo 'with open(kubeconfig_path, "r") as f:' >> /tmp/fix_kubeconfig.py
-            echo '    config = yaml.safe_load(f)' >> /tmp/fix_kubeconfig.py
-            echo 'for user in config.get("users", []):' >> /tmp/fix_kubeconfig.py
-            echo '    if "exec" in user.get("user", {}):' >> /tmp/fix_kubeconfig.py
-            echo '        user["user"] = {"token": token}' >> /tmp/fix_kubeconfig.py
-            echo '        break' >> /tmp/fix_kubeconfig.py
-            echo 'with open(kubeconfig_path, "w") as f:' >> /tmp/fix_kubeconfig.py
-            echo '    yaml.dump(config, f, default_flow_style=False)' >> /tmp/fix_kubeconfig.py
-            echo 'print("✓ Kubeconfig updated with direct token")' >> /tmp/fix_kubeconfig.py
-            
-            # Execute the script
-            python3 /tmp/fix_kubeconfig.py
-            
-            # Clear cache
-            rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
-            
-            # Decode token to see what username it contains (JWT token)
-            echo ""
-            echo "Decoding token to check username..."
-            TOKEN_PAYLOAD=$(echo "$EKS_TOKEN" | cut -d'.' -f2 2>/dev/null)
-            if [ -n "$TOKEN_PAYLOAD" ]; then
-              # Add padding if needed for base64 decode
-              PADDING=$((4 - ${#TOKEN_PAYLOAD} % 4))
-              if [ $PADDING -ne 4 ]; then
-                TOKEN_PAYLOAD="${TOKEN_PAYLOAD}$(printf '%*s' $PADDING | tr ' ' '=')"
-              fi
-              DECODED=$(echo "$TOKEN_PAYLOAD" | base64 -d 2>/dev/null || echo "DECODE_FAILED")
-              if [ "$DECODED" != "DECODE_FAILED" ]; then
-                TOKEN_USERNAME=$(echo "$DECODED" | jq -r '.sub // .username // "N/A"' 2>/dev/null || echo "N/A")
-                echo "Token contains username/subject: $TOKEN_USERNAME"
-              fi
-            fi
-            
-            # Test kubectl with error output
-            echo ""
+            # Test authentication
             echo "Testing kubectl authentication..."
-            KUBECTL_OUTPUT=$(kubectl get namespaces --request-timeout=15s 2>&1)
-            KUBECTL_EXIT=$?
-            
-            if [ $KUBECTL_EXIT -ne 0 ]; then
-              echo "⚠️  kubectl test failed (exit code: $KUBECTL_EXIT)"
-              echo "Error output:"
-              echo "$KUBECTL_OUTPUT" | head -10
-              
-              # Try direct API call to verify token works
-              echo ""
-              echo "Testing direct API call with token..."
-              API_RESPONSE=$(curl -k -s -w "\nHTTP_CODE:%{http_code}" \
-                -H "Authorization: Bearer $EKS_TOKEN" \
-                "${CLUSTER_ENDPOINT}/api/v1/namespaces" 2>&1 || echo "CURL_FAILED")
-              HTTP_CODE=$(echo "$API_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
-              echo "HTTP Status Code: $HTTP_CODE"
-              echo "API Response (first 500 chars):"
-              echo "$API_RESPONSE" | head -20
-              
-              # Check all access entries
-              echo ""
-              echo "Listing all access entries for this cluster..."
-              aws eks list-access-entries \
-                --cluster-name $CLUSTER_NAME \
-                --region $REGION \
-                --output table || true
-              
+            if kubectl get namespaces --request-timeout=30s 2>&1; then
+              echo "✅ kubectl authentication successful!"
+              return 0
+            else
+              echo "⚠️  kubectl auth test failed"
               return 1
             fi
+          }
+          
+          apply_manifests() {
+            echo ""
+            echo "Applying Kubernetes manifests..."
             
-            echo "✅ kubectl authentication successful!"
+            kubectl apply -f namespace.yaml
+            kubectl apply -f configmap.yaml
+            kubectl apply -f secret.yaml
+            kubectl apply -f serviceaccount.yaml
+            kubectl apply -f rbac.yaml
+            kubectl apply -f deployment.yaml
+            kubectl apply -f service.yaml
+            kubectl apply -f ingress.yaml
             
-            # Apply manifests with --validate=false
-            kubectl apply --validate=false -f namespace.yaml || return 1
-            kubectl apply --validate=false -f configmap.yaml || return 1
-            kubectl apply --validate=false -f secret.yaml || return 1
-            kubectl apply --validate=false -f serviceaccount.yaml || return 1
-            kubectl apply --validate=false -f rbac.yaml || return 1
-            kubectl apply --validate=false -f deployment.yaml || return 1
-            kubectl apply --validate=false -f service.yaml || return 1
-            kubectl apply --validate=false -f ingress.yaml || return 1
-            
-            echo "✅ All manifests applied!"
+            echo ""
+            echo "✅ All manifests applied successfully!"
             return 0
           }
           
           # Retry loop with exponential backoff
           attempt=1
-          delay=15
+          delay=30
           
           while [ $attempt -le $MAX_ATTEMPTS ]; do
-            if deploy_with_kubectl $attempt; then
-              echo ""
-              echo "=========================================="
-              echo "✅ Deployment successful on attempt $attempt!"
-              echo "=========================================="
-              
-              # Wait for rollout
-              echo ""
-              echo "⏳ Waiting for deployment rollout..."
-              kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m || echo "⚠️  Rollout check timed out"
-              
-              exit 0
+            if deploy $attempt; then
+              # Authentication worked, apply manifests
+              if apply_manifests; then
+                echo ""
+                echo "=========================================="
+                echo "✅ Deployment successful on attempt $attempt!"
+                echo "=========================================="
+                
+                # Wait for rollout
+                echo ""
+                echo "⏳ Waiting for deployment rollout..."
+                kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m || echo "⚠️  Rollout check timed out"
+                
+                exit 0
+              else
+                echo "⚠️  Manifest application failed"
+              fi
             fi
             
             if [ $attempt -lt $MAX_ATTEMPTS ]; then
               echo "⚠️  Attempt $attempt failed, waiting ${delay}s before retry..."
               sleep $delay
-              delay=$((delay + 10))
+              delay=$((delay + 15))  # Increase delay each time
             fi
             
             attempt=$((attempt + 1))
@@ -648,11 +388,28 @@ jobs:
           
           echo ""
           echo "❌ Deployment failed after $MAX_ATTEMPTS attempts"
+          
+          # Debug info
+          echo ""
+          echo "=========================================="
+          echo "🔍 Debug Information"
+          echo "=========================================="
+          
+          echo ""
+          echo "Access entries:"
+          aws eks list-access-entries \
+            --cluster-name $CLUSTER_NAME \
+            --region $REGION || true
+          
+          echo ""
+          echo "Caller identity:"
+          aws sts get-caller-identity || true
+          
           exit 1
 
       - name: Verify deployment
+        if: success()
         run: |
-          # Use aws eks update-kubeconfig (AWS official method)
           aws eks update-kubeconfig \
             --name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
@@ -666,8 +423,8 @@ jobs:
           kubectl get ingress -n wiz-lab || echo "⚠️  Could not get ingress"
 
       - name: Verify wizexercise.txt in running pod
+        if: success()
         run: |
-          # Use aws eks update-kubeconfig (AWS official method)
           aws eks update-kubeconfig \
             --name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \

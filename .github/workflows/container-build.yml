@@ -262,50 +262,29 @@ jobs:
             
             echo "Token generated: ${#EKS_TOKEN} chars"
             
-            # Create kubeconfig using Python script (avoids YAML heredoc issues)
+            # Create kubeconfig using aws eks update-kubeconfig then replace exec with direct token
             mkdir -p ~/.kube
-            cat > /tmp/create_kubeconfig.py << 'PYSCRIPT'
-import yaml
-import os
-import sys
-
-cluster_ca = sys.argv[1]
-cluster_endpoint = sys.argv[2]
-eks_token = sys.argv[3]
-kubeconfig_path = os.path.expanduser('~/.kube/config')
-
-config = {
-    'apiVersion': 'v1',
-    'kind': 'Config',
-    'clusters': [{
-        'name': 'eks-cluster',
-        'cluster': {
-            'certificate-authority-data': cluster_ca,
-            'server': cluster_endpoint
-        }
-    }],
-    'contexts': [{
-        'name': 'eks-context',
-        'context': {
-            'cluster': 'eks-cluster',
-            'user': 'eks-user'
-        }
-    }],
-    'current-context': 'eks-context',
-    'users': [{
-        'name': 'eks-user',
-        'user': {
-            'token': eks_token
-        }
-    }]
-}
-
-with open(kubeconfig_path, 'w') as f:
-    yaml.dump(config, f, default_flow_style=False)
-
-print("✓ Kubeconfig created successfully")
-PYSCRIPT
-            python3 /tmp/create_kubeconfig.py "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN"
+            aws eks update-kubeconfig \
+              --name $CLUSTER_NAME \
+              --region $REGION \
+              --alias eks-cluster
+            
+            # Write Python script to file (avoids YAML heredoc issues)
+            echo 'import yaml' > /tmp/fix_kubeconfig.py
+            echo 'kubeconfig_path = "/home/runner/.kube/config"' >> /tmp/fix_kubeconfig.py
+            echo 'token = "'"$EKS_TOKEN"'"' >> /tmp/fix_kubeconfig.py
+            echo 'with open(kubeconfig_path, "r") as f:' >> /tmp/fix_kubeconfig.py
+            echo '    config = yaml.safe_load(f)' >> /tmp/fix_kubeconfig.py
+            echo 'for user in config.get("users", []):' >> /tmp/fix_kubeconfig.py
+            echo '    if "exec" in user.get("user", {}):' >> /tmp/fix_kubeconfig.py
+            echo '        user["user"] = {"token": token}' >> /tmp/fix_kubeconfig.py
+            echo '        break' >> /tmp/fix_kubeconfig.py
+            echo 'with open(kubeconfig_path, "w") as f:' >> /tmp/fix_kubeconfig.py
+            echo '    yaml.dump(config, f, default_flow_style=False)' >> /tmp/fix_kubeconfig.py
+            echo 'print("✓ Kubeconfig updated with direct token")' >> /tmp/fix_kubeconfig.py
+            
+            # Execute the script
+            python3 /tmp/fix_kubeconfig.py
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true

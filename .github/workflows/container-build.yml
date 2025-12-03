@@ -253,14 +253,42 @@ jobs:
             # Get cluster info and generate fresh token
             CLUSTER_ENDPOINT=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.endpoint' --output text)
             CLUSTER_CA=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.certificateAuthority.data' --output text)
-            EKS_TOKEN=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --query 'status.token' --output text)
             
-            if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
+            # Extract token using jq (more reliable than --query)
+            TOKEN_JSON=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json)
+            EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token // empty')
+            
+            if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ] || [ "$EKS_TOKEN" = "" ]; then
               echo "❌ Failed to generate token"
+              echo "Token JSON output:"
+              echo "$TOKEN_JSON" | head -5
               return 1
             fi
             
             echo "Token generated: ${#EKS_TOKEN} chars"
+            echo "Token preview: ${EKS_TOKEN:0:20}..."
+            
+            # Verify access entry exists and is correct
+            echo ""
+            echo "Verifying access entry..."
+            ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+            echo "Current role ARN: $ROLE_ARN"
+            
+            if ! aws eks describe-access-entry \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$ROLE_ARN" \
+              --region $REGION &>/dev/null; then
+              echo "⚠️  WARNING: Access entry not found for $ROLE_ARN"
+              echo "This might be why authentication is failing"
+            else
+              echo "✓ Access entry exists for this role"
+              ACCESS_ENTRY=$(aws eks describe-access-entry \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$ROLE_ARN" \
+                --region $REGION \
+                --output json)
+              echo "Access entry username: $(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.kubernetesGroups[0] // .accessEntry.username // "N/A"')"
+            fi
             
             # Create kubeconfig using aws eks update-kubeconfig then replace exec with direct token
             mkdir -p ~/.kube
@@ -289,7 +317,25 @@ jobs:
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
             
+            # Decode token to see what username it contains (JWT token)
+            echo ""
+            echo "Decoding token to check username..."
+            TOKEN_PAYLOAD=$(echo "$EKS_TOKEN" | cut -d'.' -f2 2>/dev/null)
+            if [ -n "$TOKEN_PAYLOAD" ]; then
+              # Add padding if needed for base64 decode
+              PADDING=$((4 - ${#TOKEN_PAYLOAD} % 4))
+              if [ $PADDING -ne 4 ]; then
+                TOKEN_PAYLOAD="${TOKEN_PAYLOAD}$(printf '%*s' $PADDING | tr ' ' '=')"
+              fi
+              DECODED=$(echo "$TOKEN_PAYLOAD" | base64 -d 2>/dev/null || echo "DECODE_FAILED")
+              if [ "$DECODED" != "DECODE_FAILED" ]; then
+                TOKEN_USERNAME=$(echo "$DECODED" | jq -r '.sub // .username // "N/A"' 2>/dev/null || echo "N/A")
+                echo "Token contains username/subject: $TOKEN_USERNAME"
+              fi
+            fi
+            
             # Test kubectl with error output
+            echo ""
             echo "Testing kubectl authentication..."
             KUBECTL_OUTPUT=$(kubectl get namespaces --request-timeout=15s 2>&1)
             KUBECTL_EXIT=$?
@@ -302,8 +348,21 @@ jobs:
               # Try direct API call to verify token works
               echo ""
               echo "Testing direct API call with token..."
-              API_RESPONSE=$(curl -k -s -w "\nHTTP_CODE:%{http_code}" -H "Authorization: Bearer $EKS_TOKEN" "${CLUSTER_ENDPOINT}/api/v1/namespaces" 2>&1 || echo "CURL_FAILED")
-              echo "API Response: $API_RESPONSE"
+              API_RESPONSE=$(curl -k -s -w "\nHTTP_CODE:%{http_code}" \
+                -H "Authorization: Bearer $EKS_TOKEN" \
+                "${CLUSTER_ENDPOINT}/api/v1/namespaces" 2>&1 || echo "CURL_FAILED")
+              HTTP_CODE=$(echo "$API_RESPONSE" | grep "HTTP_CODE" | cut -d':' -f2)
+              echo "HTTP Status Code: $HTTP_CODE"
+              echo "API Response (first 500 chars):"
+              echo "$API_RESPONSE" | head -20
+              
+              # Check all access entries
+              echo ""
+              echo "Listing all access entries for this cluster..."
+              aws eks list-access-entries \
+                --cluster-name $CLUSTER_NAME \
+                --region $REGION \
+                --output table || true
               
               return 1
             fi

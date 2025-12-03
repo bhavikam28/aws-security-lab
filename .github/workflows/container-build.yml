@@ -197,8 +197,9 @@ jobs:
           echo "✅ Verification complete"
           echo "=========================================="
           echo ""
-          echo "⚠️  Waiting 30 seconds for access entry to fully propagate to EKS API server..."
-          sleep 30
+          echo "⚠️  CRITICAL: Access entries can take 2-5 minutes to propagate to EKS API server"
+          echo "⚠️  Waiting 120 seconds (2 minutes) for full propagation..."
+          sleep 120
           echo "✓ Wait complete, proceeding to deployment"
 
       - name: Login to Amazon ECR
@@ -249,38 +250,81 @@ jobs:
             echo ""
             echo "Deployment attempt $attempt of $MAX_ATTEMPTS..."
             
-            # Use aws eks update-kubeconfig (AWS official method)
-            aws eks update-kubeconfig \
-              --name $CLUSTER_NAME \
-              --region $REGION \
-              --alias eks-cluster
+            # Get cluster info and generate fresh token
+            CLUSTER_ENDPOINT=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.endpoint' --output text)
+            CLUSTER_CA=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.certificateAuthority.data' --output text)
+            EKS_TOKEN=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --query 'status.token' --output text)
+            
+            if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
+              echo "❌ Failed to generate token"
+              return 1
+            fi
+            
+            echo "Token generated: ${#EKS_TOKEN} chars"
+            
+            # Create kubeconfig using Python script (avoids YAML heredoc issues)
+            mkdir -p ~/.kube
+            cat > /tmp/create_kubeconfig.py << 'PYSCRIPT'
+import yaml
+import os
+import sys
+
+cluster_ca = sys.argv[1]
+cluster_endpoint = sys.argv[2]
+eks_token = sys.argv[3]
+kubeconfig_path = os.path.expanduser('~/.kube/config')
+
+config = {
+    'apiVersion': 'v1',
+    'kind': 'Config',
+    'clusters': [{
+        'name': 'eks-cluster',
+        'cluster': {
+            'certificate-authority-data': cluster_ca,
+            'server': cluster_endpoint
+        }
+    }],
+    'contexts': [{
+        'name': 'eks-context',
+        'context': {
+            'cluster': 'eks-cluster',
+            'user': 'eks-user'
+        }
+    }],
+    'current-context': 'eks-context',
+    'users': [{
+        'name': 'eks-user',
+        'user': {
+            'token': eks_token
+        }
+    }]
+}
+
+with open(kubeconfig_path, 'w') as f:
+    yaml.dump(config, f, default_flow_style=False)
+
+print("✓ Kubeconfig created successfully")
+PYSCRIPT
+            python3 /tmp/create_kubeconfig.py "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN"
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
             
-            # Test the exec command directly first
-            echo "Testing aws eks get-token command..."
-            if ! aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION &>/dev/null; then
-              echo "❌ aws eks get-token failed"
-              aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION 2>&1 | head -10
-              return 1
-            fi
-            echo "✓ aws eks get-token works"
-            
             # Test kubectl with error output
             echo "Testing kubectl authentication..."
-            KUBECTL_OUTPUT=$(kubectl get namespaces --request-timeout=10s 2>&1)
+            KUBECTL_OUTPUT=$(kubectl get namespaces --request-timeout=15s 2>&1)
             KUBECTL_EXIT=$?
             
             if [ $KUBECTL_EXIT -ne 0 ]; then
               echo "⚠️  kubectl test failed (exit code: $KUBECTL_EXIT)"
               echo "Error output:"
-              echo "$KUBECTL_OUTPUT" | head -20
+              echo "$KUBECTL_OUTPUT" | head -10
               
-              # Try to get more debug info
+              # Try direct API call to verify token works
               echo ""
-              echo "Testing exec command manually..."
-              aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json 2>&1 | head -5
+              echo "Testing direct API call with token..."
+              API_RESPONSE=$(curl -k -s -w "\nHTTP_CODE:%{http_code}" -H "Authorization: Bearer $EKS_TOKEN" "${CLUSTER_ENDPOINT}/api/v1/namespaces" 2>&1 || echo "CURL_FAILED")
+              echo "API Response: $API_RESPONSE"
               
               return 1
             fi

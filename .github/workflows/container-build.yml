@@ -12,7 +12,7 @@ on:
       - main
     paths:
       - 'application/**'
-  workflow_dispatch:  # Can be manually triggered from GitHub Actions UI
+  workflow_dispatch:
 
 env:
   AWS_REGION: us-east-1
@@ -23,10 +23,10 @@ jobs:
     name: Build and Scan Container
     runs-on: ubuntu-latest
     permissions:
-      id-token: write  # Required for OIDC authentication
-      contents: read   # Required to checkout code
-      security-events: write  # Required to upload SARIF results to code scanning
-      actions: read  # Required for CodeQL action to access workflow run info
+      id-token: write
+      contents: read
+      security-events: write
+      actions: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           role-session-name: GitHubActions-Deployment
           aws-region: ${{ env.AWS_REGION }}
-          audience: sts.amazonaws.com  # Explicitly set audience for OIDC
+          audience: sts.amazonaws.com
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -57,55 +57,23 @@ jobs:
           docker build -t $ECR_REPOSITORY:${{ github.sha }} .
           docker tag $ECR_REPOSITORY:${{ github.sha }} $ECR_REPOSITORY:latest
 
-      # Traditional Container Scanners (Trivy, Grype, Snyk)
-      # These tools find individual vulnerabilities:
-      # - Trivy: "CVE-2021-41617 in OpenSSH"
-      # - Grype: "47 CVEs in node:14.17.0 base image"
-      # - Snyk: "Known vulnerabilities in dependencies"
-      #
-      # LIMITATION: They show individual CVEs but don't show:
-      # - How these combine with infrastructure misconfigurations
-      # - Complete attack paths from container to cloud resources
-      # - Business impact of vulnerabilities in context
-      #
-      # WIZ VALUE PROPOSITION:
-      # Wiz container scanning would show:
-      # 1. Container vulnerabilities + Infrastructure context:
-      #    "Outdated container image + Privileged pod + Cluster-admin RBAC = 
-      #     Container escape → Host compromise → Full cluster access"
-      # 2. Runtime risk: Scans both image and running containers
-      # 3. Attack path from container to cloud:
-      #    "Container CVE → Pod compromise → Node IAM role → AWS account access"
-      # 4. Toxic combinations: "Vulnerable image + Overly permissive K8s = Critical risk"
-      #
-      # Example Wiz Finding:
-      # "Critical: Container with 47 CVEs running as privileged pod with cluster-admin
-      #  creates attack path: Exploit CVE → Escape container → Access node IAM role →
-      #  Full AWS account compromise. Time to exploit: <15 minutes"
-      #
-      # This demonstrates Wiz's unique value: Connecting container vulnerabilities
-      # to infrastructure misconfigurations to show complete attack surface.
-
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: ${{ env.ECR_REPOSITORY }}:${{ github.sha }}
           format: 'sarif'
           output: 'trivy-image-results.sarif'
-          exit-code: '0'  # INTENTIONAL: Don't fail on vulnerabilities
+          exit-code: '0'
           severity: 'CRITICAL,HIGH'
 
       - name: Run Grype vulnerability scanner
-        continue-on-error: true  # Don't fail if Grype has issues
+        continue-on-error: true
         run: |
-          # Install Grype
           curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
-          # Run Grype scan on local image
-          grype ${{ env.ECR_REPOSITORY }}:${{ github.sha }} --output sarif --file grype-results.sarif || echo "Grype scan completed with findings (non-blocking)"
+          grype ${{ env.ECR_REPOSITORY }}:${{ github.sha }} --output sarif --file grype-results.sarif || echo "Grype scan completed"
 
       - name: Run Snyk container scan
-        # Optional: Only runs if SNYK_TOKEN secret exists, otherwise skipped
-        continue-on-error: true  # INTENTIONAL: Don't fail on findings or missing token
+        continue-on-error: true
         uses: snyk/actions/docker@master
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -113,25 +81,11 @@ jobs:
           image: ${{ env.ECR_REPOSITORY }}:${{ github.sha }}
           args: --severity-threshold=high
 
-      # NOTE: Wiz Container Scanning would be integrated here if Wiz API access is available
-      # Wiz can scan container images and provide context-aware risk analysis
-      # Example integration (when WIZ_API_TOKEN is available):
-      # - name: Run Wiz Container Scan
-      #   uses: wiz-io/wiz-action@main
-      #   with:
-      #     wiz-api-token: ${{ secrets.WIZ_API_TOKEN }}
-      #     wiz-auth-url: ${{ secrets.WIZ_AUTH_URL }}
-      #     scan-type: 'container'
-      #     image-ref: $ECR_REPOSITORY:${{ github.sha }}
-      #   This would show vulnerabilities in context of infrastructure and attack paths
-
       - name: Generate SBOM
-        continue-on-error: true  # Don't fail if SBOM generation has issues
+        continue-on-error: true
         run: |
-          # Install Syft for SBOM generation
           curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
-          # Generate SBOM from local image
-          syft ${{ env.ECR_REPOSITORY }}:${{ github.sha }} -o spdx-json > sbom.spdx.json || echo "SBOM generation completed (non-blocking)"
+          syft ${{ env.ECR_REPOSITORY }}:${{ github.sha }} -o spdx-json > sbom.spdx.json || echo "SBOM complete"
 
       - name: Upload scan results
         uses: actions/upload-artifact@v4
@@ -146,23 +100,20 @@ jobs:
       - name: Upload SARIF results
         uses: github/codeql-action/upload-sarif@v3
         if: always()
-        continue-on-error: true  # Don't fail workflow if SARIF upload has issues
+        continue-on-error: true
         with:
           sarif_file: trivy-image-results.sarif
 
       - name: Push to Amazon ECR
         working-directory: application
         run: |
-          # Tag image with full ECR URL before pushing
           docker tag ${{ env.ECR_REPOSITORY }}:${{ github.sha }} ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
           docker tag ${{ env.ECR_REPOSITORY }}:latest ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
-          # Push to ECR
           docker push ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
           docker push ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
 
       - name: Verify wizexercise.txt in image
         run: |
-          # Override entrypoint to just run cat, don't start the application
           docker run --rm --entrypoint cat ${{ env.ECR_REPOSITORY }}:${{ github.sha }} /app/wizexercise.txt || exit 1
           echo "✓ wizexercise.txt verified in container image"
 
@@ -172,8 +123,8 @@ jobs:
     needs: build-and-scan
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
-      id-token: write  # Required for OIDC authentication
-      contents: read   # Required to checkout code
+      id-token: write
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -184,7 +135,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           role-session-name: GitHubActions-Deployment
           aws-region: ${{ env.AWS_REGION }}
-          audience: sts.amazonaws.com  # Explicitly set audience for OIDC
+          audience: sts.amazonaws.com
 
       - name: Set up kubectl
         uses: azure/setup-kubectl@v3
@@ -211,7 +162,6 @@ jobs:
           echo "Region: $REGION"
           echo ""
           
-          # Step 1: Verify access entry exists
           echo "Step 1: Checking access entry..."
           if aws eks describe-access-entry \
             --cluster-name $CLUSTER_NAME \
@@ -223,7 +173,6 @@ jobs:
             echo "This is OK - aws-auth ConfigMap will be used instead"
           fi
           
-          # Step 2: Verify policy is associated (if access entry exists)
           echo ""
           echo "Step 2: Checking policy association..."
           if aws eks list-associated-access-policies \
@@ -237,7 +186,6 @@ jobs:
             echo "⚠️  Policy not associated (will use aws-auth ConfigMap)"
           fi
           
-          # Step 3: Test token generation
           echo ""
           echo "Step 3: Testing token generation..."
           if TOKEN=$(aws eks get-token \
@@ -246,10 +194,8 @@ jobs:
             --query 'status.token' \
             --output text 2>/dev/null); then
             echo "✓ Token generated successfully (length: ${#TOKEN} chars)"
-            echo ""
-            echo "⚠️  Note: If authentication fails, aws-auth ConfigMap will be configured in next step"
           else
-            echo "⚠️  Token generation failed (will use aws-auth ConfigMap)"
+            echo "⚠️  Token generation failed"
           fi
           
           echo ""
@@ -257,209 +203,26 @@ jobs:
           echo "✅ Verification complete"
           echo "=========================================="
 
-      - name: Configure EKS Authentication (aws-auth ConfigMap)
-        continue-on-error: true  # Optional fallback - access entries will work if this fails
+      - name: Configure kubectl
         run: |
           set -e
           
-          echo "=========================================="
-          echo "🔧 Configuring EKS Authentication"
-          echo "=========================================="
-          echo "Using aws-auth ConfigMap (works immediately, no propagation delay)"
-          echo ""
-          
           CLUSTER_NAME="aws-security-lab-cluster"
           REGION="${{ env.AWS_REGION }}"
-          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
           
-          # Get cluster endpoint and CA
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
-            --name $CLUSTER_NAME \
-            --region $REGION \
-            --query 'cluster.endpoint' \
-            --output text)
-          
-          CLUSTER_CA=$(aws eks describe-cluster \
-            --name $CLUSTER_NAME \
-            --region $REGION \
-            --query 'cluster.certificateAuthority.data' \
-            --output text)
-          
-          # Generate token using cluster creator permissions (bootstrap_cluster_creator_admin_permissions)
-          echo "Generating token with cluster creator permissions..."
-          EKS_TOKEN=$(aws eks get-token \
-            --cluster-name $CLUSTER_NAME \
-            --region $REGION \
-            --query 'status.token' \
-            --output text)
-          
-          # Create temporary kubeconfig to access cluster
-          mkdir -p ~/.kube
-          # Use aws eks update-kubeconfig which handles everything automatically
           aws eks update-kubeconfig \
             --name $CLUSTER_NAME \
             --region $REGION \
             --kubeconfig ~/.kube/config
           
-          # Update the token in kubeconfig using sed (simpler than Python)
-          # The aws eks update-kubeconfig creates the structure, we just need to update the token
-          if [ -f ~/.kube/config ]; then
-            # Get the current user name from kubeconfig
-            KUBE_USER=$(grep -A 1 "users:" ~/.kube/config | grep "name:" | head -1 | awk '{print $2}' || echo "default")
-            # Update token using Python in a way that doesn't conflict with YAML
-            python3 -c "
-import yaml
-import sys
-kubeconfig_path = '$HOME/.kube/config'
-with open(kubeconfig_path, 'r') as f:
-    config = yaml.safe_load(f) or {}
-if 'users' in config and len(config['users']) > 0:
-    if 'user' not in config['users'][0]:
-        config['users'][0]['user'] = {}
-    config['users'][0]['user']['token'] = '$EKS_TOKEN'
-with open(kubeconfig_path, 'w') as f:
-    yaml.dump(config, f, default_flow_style=False)
-print('✓ Kubeconfig updated with token')
-"
-          fi
+          echo "✓ Kubeconfig configured"
           
-          echo "✓ Temporary kubeconfig created"
-          
-          # Wait a moment for kubeconfig to be ready
-          sleep 5
-          
-          # Get current aws-auth ConfigMap
-          echo ""
-          echo "Reading current aws-auth ConfigMap..."
-          if kubectl get configmap aws-auth -n kube-system &>/dev/null; then
-            kubectl get configmap aws-auth -n kube-system -o yaml > /tmp/aws-auth-current.yaml
-            echo "✓ Found existing aws-auth ConfigMap"
-          else
-            echo "⚠️  aws-auth ConfigMap not found, creating new one..."
-            cat > /tmp/aws-auth-current.yaml <<CONFIGMAP_EOF
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: aws-auth
-  namespace: kube-system
-data:
-  mapRoles: |
-    - rolearn: $ROLE_ARN
-      username: system:node:{{EC2PrivateDNSName}}
-      groups:
-        - system:bootstrappers
-        - system:nodes
-  mapUsers: ""
-CONFIGMAP_EOF
-          fi
-          
-          # Check if role is already in mapRoles
-          if grep -q "$ROLE_ARN" /tmp/aws-auth-current.yaml; then
-            echo "✓ GitHub Actions role already in aws-auth ConfigMap"
-          else
-            echo ""
-            echo "Adding GitHub Actions role to aws-auth ConfigMap..."
-            
-            # Use Python to safely update the YAML
-            ROLE_ARN="$ROLE_ARN" python3 << 'PYTHON'
-import yaml
-import sys
-import os
-
-role_arn = os.environ.get('ROLE_ARN', '')
-
-if not role_arn:
-    print("❌ Error: ROLE_ARN not set")
-    sys.exit(1)
-
-# Read current ConfigMap
-with open('/tmp/aws-auth-current.yaml', 'r') as f:
-    configmap = yaml.safe_load(f)
-
-# Ensure data section exists
-if 'data' not in configmap:
-    configmap['data'] = {}
-
-# Parse mapRoles
-map_roles_str = configmap['data'].get('mapRoles', '')
-if map_roles_str and map_roles_str.strip():
-    map_roles = yaml.safe_load(map_roles_str)
-    if not isinstance(map_roles, list):
-        map_roles = []
-else:
-    map_roles = []
-
-# Check if role already exists (case-insensitive comparison)
-role_exists = any(role.get('rolearn', '').lower() == role_arn.lower() for role in map_roles)
-
-if not role_exists:
-    # Add GitHub Actions role with cluster-admin
-    new_role = {
-        'rolearn': role_arn,
-        'username': f"github-actions-{role_arn.split('/')[-1]}",
-        'groups': ['system:masters']  # cluster-admin
-    }
-    map_roles.append(new_role)
-    print(f"✅ Added role to mapRoles: {role_arn}")
-else:
-    print(f"ℹ️  Role already exists in mapRoles")
-
-# Update ConfigMap data
-configmap['data']['mapRoles'] = yaml.dump(map_roles, default_flow_style=False, sort_keys=False)
-
-# Write back
-with open('/tmp/aws-auth-updated.yaml', 'w') as f:
-    yaml.dump(configmap, f, default_flow_style=False, sort_keys=False)
-
-print("✅ Updated ConfigMap ready")
-PYTHON
-            
-            # Apply updated ConfigMap
-            echo ""
-            echo "Applying updated aws-auth ConfigMap..."
-            kubectl apply -f /tmp/aws-auth-updated.yaml
-            
-            echo "✓ aws-auth ConfigMap updated"
-            echo "Waiting 10 seconds for propagation..."
-            sleep 10
-          fi
-          
-          # Verify access with fresh token
-          echo ""
-          echo "Testing authentication with GitHub Actions role..."
-          FRESH_TOKEN=$(aws eks get-token \
-            --cluster-name $CLUSTER_NAME \
-            --region $REGION \
-            --query 'status.token' \
-            --output text)
-          
-          # Update kubeconfig with fresh token
-          sed -i "s/token:.*/token: $FRESH_TOKEN/" ~/.kube/config
-          
-          # Test kubectl
           if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✅✅✅ SUCCESS! kubectl authentication working!"
-            echo "Namespaces:"
-            kubectl get namespaces --no-headers | head -5
+            echo "✅ kubectl authentication working!"
+            echo "KUBECTL_WORKS=true" >> $GITHUB_ENV
           else
-            echo "⚠️  kubectl test failed, but ConfigMap is configured"
-            echo "This might need a few more seconds to propagate"
-          fi
-          
-          echo ""
-          echo "=========================================="
-          echo "✅ EKS Authentication Configured"
-          echo "=========================================="
-
-      - name: Verify AWS Load Balancer Controller
-        run: |
-          if kubectl get deployment aws-load-balancer-controller -n kube-system &>/dev/null; then
-            echo "✓ ALB Controller is installed"
-          else
-            echo "⚠️  WARNING: AWS Load Balancer Controller not found!"
-            echo "⚠️  Ingress will fail. Install it manually first:"
-            echo "⚠️  Run: scripts/setup/install-alb-controller.sh"
-            echo "⚠️  Or install via: https://kubernetes-sigs.github.io/aws-load-balancer-controller/v2.7/guide/installation/"
+            echo "⚠️  kubectl authentication needs retry"
+            echo "KUBECTL_WORKS=false" >> $GITHUB_ENV
           fi
 
       - name: Login to Amazon ECR
@@ -476,7 +239,6 @@ PYTHON
       - name: Get MongoDB IP from Terraform outputs
         id: mongodb-ip
         run: |
-          # Get MongoDB private IP from Terraform state (via AWS CLI)
           MONGODB_IP=$(aws ec2 describe-instances \
             --filters "Name=tag:Name,Values=aws-security-lab-mongodb" "Name=instance-state-name,Values=running" \
             --query 'Reservations[0].Instances[0].PrivateIpAddress' \
@@ -488,500 +250,113 @@ PYTHON
       - name: Update Kubernetes manifests
         working-directory: kubernetes/manifests
         run: |
-          # Update ECR repository URL in deployment
           sed -i "s|PLACEHOLDER_ECR_REPO_URL|${{ steps.ecr-registry.outputs.ECR_URL }}|g" deployment.yaml
-          # Update MongoDB IP placeholder in secret (replaces MONGODB_PRIVATE_IP with actual IP)
           sed -i "s|MONGODB_PRIVATE_IP|${{ steps.mongodb-ip.outputs.MONGODB_IP }}|g" secret.yaml
-          echo "✓ Updated deployment.yaml with ECR URL"
-          echo "✓ Updated secret.yaml with MongoDB IP: ${{ steps.mongodb-ip.outputs.MONGODB_IP }}"
+          echo "✓ Manifests updated"
 
-      - name: Configure kubectl for EKS (foolproof Python method)
-        run: |
-          set -e
-          
-          echo "=========================================="
-          echo "🔧 EKS kubectl Configuration"
-          echo "=========================================="
-          
-          # Get cluster endpoint
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.endpoint' \
-            --output text)
-          
-          echo "Cluster endpoint: ${CLUSTER_ENDPOINT}"
-          
-          # Generate token
-          EKS_TOKEN=$(aws eks get-token \
-            --cluster-name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'status.token' \
-            --output text)
-          
-          if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
-            echo "❌ Failed to generate token"
-            exit 1
-          fi
-          
-          echo "Token length: ${#EKS_TOKEN} chars"
-          
-          # Test with curl -k (we know this works)
-          echo "Testing token with curl -k..."
-          if curl -k -H "Authorization: Bearer $EKS_TOKEN" "${CLUSTER_ENDPOINT}/api/v1" --max-time 10 -s | grep -q "APIVersions\|kind"; then
-            echo "✅ Token works with curl -k"
-          else
-            echo "❌ Token test failed"
-            exit 1
-          fi
-          
-          # Write values to temp files WITHOUT trailing newlines (critical!)
-          printf "%s" "$CLUSTER_ENDPOINT" > /tmp/eks_endpoint.txt
-          printf "%s" "$EKS_TOKEN" > /tmp/eks_token.txt
-          
-          # Write kubeconfig with Python (no shell escaping issues)
-          echo "Creating kubeconfig with Python (foolproof method)..."
-          python3 << 'PYTHON'
-          import yaml
-          import os
-          
-          # Read values from temp files
-          with open('/tmp/eks_endpoint.txt', 'r') as f:
-              endpoint = f.read().strip()
-          with open('/tmp/eks_token.txt', 'r') as f:
-              token = f.read().strip()
-          
-          config = {
-              'apiVersion': 'v1',
-              'kind': 'Config',
-              'clusters': [{
-                  'cluster': {
-                      'server': endpoint,
-                      'insecure-skip-tls-verify': True
-                  },
-                  'name': 'eks-cluster'
-              }],
-              'contexts': [{
-                  'context': {
-                      'cluster': 'eks-cluster',
-                      'user': 'eks-user'
-                  },
-                  'name': 'eks-context'
-              }],
-              'current-context': 'eks-context',
-              'users': [{
-                  'name': 'eks-user',
-                  'user': {
-                      'token': token
-                  }
-              }]
-          }
-          
-          os.makedirs(os.path.expanduser('~/.kube'), exist_ok=True)
-          config_path = os.path.expanduser('~/.kube/config')
-          
-          with open(config_path, 'w') as f:
-              yaml.dump(config, f, default_flow_style=False)
-          
-          print(f"✅ Kubeconfig created at {config_path}")
-          
-          # Verify it's valid
-          with open(config_path, 'r') as f:
-              yaml.safe_load(f)
-          print("✅ Kubeconfig is valid YAML")
-          PYTHON
-          
-          # Clean up temp files
-          rm -f /tmp/eks_endpoint.txt /tmp/eks_token.txt
-          
-          # Show kubeconfig structure (without token)
-          echo "Kubeconfig structure:"
-          cat ~/.kube/config | grep -v "token:"
-          
-          # Clear kubectl cache
-          rm -rf ~/.kube/cache/* ~/.kube/http-cache/* 2>/dev/null || true
-          
-          # Test kubectl
-          echo ""
-          echo "Testing kubectl..."
-          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✅✅✅ kubectl works! ✅✅✅"
-            echo "KUBECTL_WORKS=true" >> $GITHUB_ENV
-          else
-            echo "❌ kubectl failed"
-            echo "KUBECTL_WORKS=false" >> $GITHUB_ENV
-            
-            # Debug: show what kubectl sees
-            echo "Debug: kubectl config view"
-            kubectl config view --minify 2>&1 | head -20 || true
-          fi
-          
-          echo ""
-          echo "=========================================="
-          echo "✅ Setup complete"
-          echo "=========================================="
-
-      - name: Deploy using kubectl (if auth works)
-        if: env.KUBECTL_WORKS == 'true'
-        working-directory: kubernetes/manifests
-        run: |
-          echo "=========================================="
-          echo "🚀 Deploying to Kubernetes (kubectl method)"
-          echo "=========================================="
-          
-          # Apply manifests in order
-          kubectl apply -f namespace.yaml
-          kubectl apply -f configmap.yaml
-          kubectl apply -f secret.yaml
-          kubectl apply -f serviceaccount.yaml
-          kubectl apply -f rbac.yaml
-          kubectl apply -f deployment.yaml
-          kubectl apply -f service.yaml
-          kubectl apply -f ingress.yaml
-          
-          echo ""
-          echo "⏳ Waiting for deployment rollout..."
-          kubectl rollout status deployment/todo-app \
-            -n wiz-lab \
-            --timeout=5m
-          
-          echo ""
-          echo "✅ Deployment complete!"
-
-      - name: Deploy to Kubernetes (Direct API - Fresh Token)
-        if: env.KUBECTL_WORKS == 'false'
+      - name: Deploy using kubectl (with retry)
         working-directory: kubernetes/manifests
         run: |
           set -e
           
           echo "=========================================="
-          echo "🚀 Deploying via Kubernetes REST API"
+          echo "🚀 Deploying to Kubernetes"
           echo "=========================================="
-          echo "Generating fresh token for each API call"
-          echo ""
           
-          # Function to apply manifest via API with retry logic
-          apply_manifest() {
-            local file=$1
-            local max_retries=5
-            local retry_delay=15
+          deploy_with_retry() {
+            local max_attempts=5
             local attempt=1
+            local delay=15
             
-            echo ""
-            echo "Applying $file..."
-            
-            while [ $attempt -le $max_retries ]; do
-              echo "  Attempt $attempt of $max_retries..."
+            while [ $attempt -le $max_attempts ]; do
+              echo "Deployment attempt $attempt of $max_attempts..."
               
-              # Generate FRESH token and endpoint for THIS request
-              ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text 2>/dev/null || echo "")
-              TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text 2>/dev/null || echo "")
+              aws eks update-kubeconfig \
+                --name aws-security-lab-cluster \
+                --region ${{ env.AWS_REGION }} \
+                --kubeconfig ~/.kube/config
               
-              if [ -z "$ENDPOINT" ] || [ -z "$TOKEN" ]; then
-                echo "  ⚠️  Failed to get endpoint/token, retrying..."
-                if [ $attempt -lt $max_retries ]; then
-                  sleep $retry_delay
-                  attempt=$((attempt + 1))
-                  continue
-                else
-                  echo "  ❌ Failed after $max_retries attempts"
-                  exit 1
-                fi
-              fi
-              
-              # Pass to Python with retry logic
-              if MANIFEST_FILE="$file" ENDPOINT="$ENDPOINT" TOKEN="$TOKEN" python3 << 'PYTHON'
-          import os
-          import sys
-          import json
-          import yaml
-          import requests
-          from urllib3.exceptions import InsecureRequestWarning
-          
-          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-          
-          # Get values from environment
-          file = os.environ['MANIFEST_FILE']
-          endpoint = os.environ['ENDPOINT']
-          token = os.environ['TOKEN']
-          
-          # Read manifest
-          if not os.path.exists(file):
-              print(f"❌ Error: File not found: {file}")
-              sys.exit(1)
-          
-          with open(file, 'r') as f:
-              manifest = yaml.safe_load(f)
-          
-          if not manifest:
-              print(f"❌ Error: Failed to parse YAML from {file}")
-              sys.exit(1)
-          
-          # Extract metadata
-          api_version = manifest['apiVersion']
-          kind = manifest['kind']
-          name = manifest['metadata']['name']
-          namespace = manifest['metadata'].get('namespace', 'default')
-          
-          # Build API URL
-          if api_version == 'v1':
-              api_path = '/api/v1'
-          else:
-              api_path = f'/apis/{api_version}'
-          
-          # Resource-specific URL construction
-          kind_lower = kind.lower()
-          if kind_lower in ['namespace', 'clusterrole', 'clusterrolebinding']:
-              url = f"{endpoint}{api_path}/{kind_lower}s"
-          else:
-              url = f"{endpoint}{api_path}/namespaces/{namespace}/{kind_lower}s"
-          
-          headers = {
-              'Authorization': f'Bearer {token}',
-              'Content-Type': 'application/json'
-          }
-          
-          try:
-              # Try to create
-              response = requests.post(url, json=manifest, headers=headers, verify=False, timeout=30)
-              
-              if response.status_code in [200, 201]:
-                  print(f"✅ Created {kind}/{name}")
-                  sys.exit(0)
-              elif response.status_code == 409:
-                  # Already exists, try to update
-                  update_url = f"{url}/{name}"
-                  response = requests.patch(
-                      update_url,
-                      json=manifest,
-                      headers={**headers, 'Content-Type': 'application/strategic-merge-patch+json'},
-                      verify=False,
-                      timeout=30
-                  )
-                  if response.status_code == 200:
-                      print(f"✅ Updated {kind}/{name}")
-                      sys.exit(0)
-                  else:
-                      print(f"⚠️  Update: {response.status_code} - {response.text[:200]}")
-                      sys.exit(0)  # Update failed but resource exists, continue
-              elif response.status_code == 401:
-                  print(f"⚠️  401 Unauthorized (may need more time to propagate)")
-                  sys.exit(1)  # Retry
-              else:
-                  print(f"❌ Failed: {response.status_code}")
-                  print(f"Response: {response.text[:500]}")
-                  sys.exit(1)
-                  
-          except Exception as e:
-              print(f"❌ Error: {str(e)}")
-              sys.exit(1)
-          PYTHON
-              then
-                # Success!
-                break
+              if kubectl apply -f namespace.yaml && \
+                 kubectl apply -f configmap.yaml && \
+                 kubectl apply -f secret.yaml && \
+                 kubectl apply -f serviceaccount.yaml && \
+                 kubectl apply -f rbac.yaml && \
+                 kubectl apply -f deployment.yaml && \
+                 kubectl apply -f service.yaml && \
+                 kubectl apply -f ingress.yaml; then
+                echo "✅ Deployment successful!"
+                return 0
               else
-                # Failed, retry if attempts remaining
-                if [ $attempt -lt $max_retries ]; then
-                  echo "  ⚠️  Failed, waiting ${retry_delay}s before retry..."
-                  sleep $retry_delay
-                  retry_delay=$((retry_delay + 10))  # Exponential backoff
+                if [ $attempt -lt $max_attempts ]; then
+                  echo "⚠️  Deployment failed, waiting ${delay}s before retry..."
+                  sleep $delay
+                  delay=$((delay + 10))
                   attempt=$((attempt + 1))
                 else
-                  echo "  ❌ Failed after $max_retries attempts"
-                  exit 1
+                  echo "❌ Deployment failed after $max_attempts attempts"
+                  return 1
                 fi
               fi
             done
           }
           
-          # Apply manifests in order (each gets a fresh token)
-          apply_manifest namespace.yaml
-          sleep 1
-          apply_manifest configmap.yaml
-          sleep 1
-          apply_manifest secret.yaml
-          sleep 1
-          apply_manifest serviceaccount.yaml
-          sleep 1
-          apply_manifest rbac.yaml
-          sleep 1
-          apply_manifest deployment.yaml
-          sleep 1
-          apply_manifest service.yaml
-          sleep 1
-          apply_manifest ingress.yaml
+          deploy_with_retry
           
           echo ""
-          echo "✅ All manifests applied!"
-          
-          # Wait for deployment (with fresh token)
-          echo ""
-          echo "⏳ Waiting for deployment..."
-          
-          ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          ENDPOINT="$ENDPOINT" TOKEN="$TOKEN" python3 << 'PYTHON'
-          import os
-          import time
-          import requests
-          from urllib3.exceptions import InsecureRequestWarning
-          
-          requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
-          
-          endpoint = os.environ['ENDPOINT']
-          token = os.environ['TOKEN']
-          
-          headers = {'Authorization': f'Bearer {token}'}
-          
-          deployment_url = f"{endpoint}/apis/apps/v1/namespaces/wiz-lab/deployments/todo-app"
-          
-          for i in range(60):
-              try:
-                  response = requests.get(deployment_url, headers=headers, verify=False, timeout=10)
-                  if response.status_code == 200:
-                      data = response.json()
-                      status = data.get('status', {})
-                      replicas = status.get('replicas', 0)
-                      ready = status.get('readyReplicas', 0)
-                      
-                      print(f"Status: {ready}/{replicas} ready")
-                      
-                      if replicas > 0 and ready == replicas:
-                          print(f"✅ Deployment ready!")
-                          break
-                  elif response.status_code == 404:
-                      print("⏳ Waiting for deployment...")
-              except Exception as e:
-                  print(f"⚠️  {str(e)}")
-              
-              time.sleep(5)
-          
-          print("✅ Complete!")
-          PYTHON
+          echo "⏳ Waiting for deployment rollout..."
+          kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m || echo "⚠️  Rollout check timed out"
           
           echo ""
-          echo "=========================================="
-          echo "✅ Deployment Complete!"
-          echo "=========================================="
-
-      - name: Wait for rollout
-        run: |
-          echo "Setting up kubectl authentication for rollout check..."
-          
-          # Get cluster endpoint and certificate
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
-          
-          # Get fresh token
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
-          mkdir -p ~/.kube
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
-          
-          # Clear cache
-          rm -f ~/.kube/cache/* 2>/dev/null || true
-          
-          echo "Testing kubectl authentication..."
-          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✓ kubectl authentication confirmed with direct token"
-          else
-            echo "⚠️  Authentication test failed, but proceeding with rollout check"
-          fi
-          
-          echo ""
-          echo "Starting rollout status check (this may take up to 5 minutes)..."
-          set +e  # Don't exit on error immediately
-          kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m 2>&1
-          ROLLOUT_EXIT=$?
-          set -e
-          
-          if [ $ROLLOUT_EXIT -ne 0 ]; then
-            echo "⚠️  Rollout status check failed (exit code: $ROLLOUT_EXIT)"
-            echo "Checking deployment status as fallback..."
-            kubectl get deployment todo-app -n wiz-lab || echo "⚠️  Could not get deployment"
-            kubectl get pods -n wiz-lab || echo "⚠️  Could not get pods"
-            echo "⚠️  Rollout status check had issues, but deployment may still be working"
-            echo "⚠️  Continuing to next steps..."
-          else
-            echo "✓ Rollout completed successfully"
-          fi
+          echo "✅ Deployment complete!"
 
       - name: Verify deployment
         run: |
           echo "Verifying deployment..."
           
-          # Get cluster endpoint and certificate
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          aws eks update-kubeconfig \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --kubeconfig ~/.kube/config
           
-          # Get fresh token
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
-          mkdir -p ~/.kube
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
-          
-          # Clear cache
-          rm -f ~/.kube/cache/* 2>/dev/null || true
-          
-          echo "Testing kubectl with direct token kubeconfig..."
-          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✓ kubectl authentication confirmed with direct token"
-          else
-            echo "⚠️  Authentication test failed, but proceeding anyway"
-          fi
-          
-          echo "Checking pods..."
+          echo "Pods:"
           kubectl get pods -n wiz-lab || echo "⚠️  Could not get pods"
           
-          echo "Checking ingress..."
-          kubectl get ingress -n wiz-lab || echo "⚠️  Could not get ingress"
+          echo ""
+          echo "Services:"
+          kubectl get svc -n wiz-lab || echo "⚠️  Could not get services"
           
+          echo ""
+          echo "Ingress:"
+          kubectl get ingress -n wiz-lab || echo "⚠️  Could not get ingress"
+
       - name: Verify wizexercise.txt in running pod
         run: |
           echo "Verifying wizexercise.txt in running pod..."
           
-          # Get cluster endpoint and certificate
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          aws eks update-kubeconfig \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --kubeconfig ~/.kube/config
           
-          # Get fresh token
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Create kubeconfig file with embedded token (using printf to avoid heredoc issues)
-          mkdir -p ~/.kube
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: aws-security-lab-cluster\ncontexts:\n- context:\n    cluster: aws-security-lab-cluster\n    user: aws-user\n  name: aws-security-lab-cluster\ncurrent-context: aws-security-lab-cluster\nusers:\n- name: aws-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
-          
-          # Clear cache
-          rm -f ~/.kube/cache/* 2>/dev/null || true
-          
-          echo "Getting pod name..."
           POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
           
           if [ -z "$POD_NAME" ]; then
-            echo "⚠️  Could not get pod name with label selector, trying alternative method..."
+            echo "⚠️  Could not get pod name, trying alternative method..."
             POD_NAME=$(kubectl get pods -n wiz-lab --no-headers 2>/dev/null | head -1 | awk '{print $1}' || echo "")
           fi
           
           if [ -z "$POD_NAME" ]; then
-            echo "❌ Could not find pod name"
-            echo "Listing all pods:"
+            echo "❌ Could not find pod"
             kubectl get pods -n wiz-lab || true
             exit 1
           fi
           
           echo "Found pod: $POD_NAME"
-          echo "Reading wizexercise.txt..."
           
-          # Try to read the file
           if kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt; then
             echo "✓ wizexercise.txt verified in running container"
           else
             echo "❌ Failed to read wizexercise.txt"
-            echo "Pod status:"
             kubectl get pod $POD_NAME -n wiz-lab || true
             exit 1
           fi
-

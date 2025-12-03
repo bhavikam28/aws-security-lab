@@ -1,6 +1,7 @@
 # Multi-stage Dockerfile for Wiz Todo Application (Go)
 # INTENTIONAL: Uses outdated base image for demonstration
 # DO NOT use in production
+# Trigger: Restart workflow
 
 # Stage 1: Build stage with Go compiler
 FROM golang:1.19-alpine AS builder

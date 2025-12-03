@@ -152,11 +152,6 @@ jobs:
           CLUSTER_NAME="aws-security-lab-cluster"
           REGION="${{ env.AWS_REGION }}"
           
-          if [ -z "$ROLE_ARN" ]; then
-            echo "❌ ERROR: AWS_ROLE_ARN secret is not set!"
-            exit 1
-          fi
-          
           echo "Role ARN: ${ROLE_ARN:0:50}..."
           echo "Cluster: $CLUSTER_NAME"
           echo "Region: $REGION"
@@ -170,7 +165,6 @@ jobs:
             echo "✓ Access entry exists"
           else
             echo "⚠️  Access entry not found"
-            echo "This is OK - aws-auth ConfigMap will be used instead"
           fi
           
           echo ""
@@ -183,7 +177,7 @@ jobs:
             --output text 2>/dev/null | grep -q "AmazonEKSClusterAdminPolicy"; then
             echo "✓ ClusterAdmin policy is associated"
           else
-            echo "⚠️  Policy not associated (will use aws-auth ConfigMap)"
+            echo "⚠️  Policy not associated"
           fi
           
           echo ""
@@ -202,28 +196,6 @@ jobs:
           echo "=========================================="
           echo "✅ Verification complete"
           echo "=========================================="
-
-      - name: Configure kubectl
-        run: |
-          set -e
-          
-          CLUSTER_NAME="aws-security-lab-cluster"
-          REGION="${{ env.AWS_REGION }}"
-          
-          aws eks update-kubeconfig \
-            --name $CLUSTER_NAME \
-            --region $REGION \
-            --kubeconfig ~/.kube/config
-          
-          echo "✓ Kubeconfig configured"
-          
-          if kubectl get namespaces --request-timeout=10s &>/dev/null; then
-            echo "✅ kubectl authentication working!"
-            echo "KUBECTL_WORKS=true" >> $GITHUB_ENV
-          else
-            echo "⚠️  kubectl authentication needs retry"
-            echo "KUBECTL_WORKS=false" >> $GITHUB_ENV
-          fi
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -254,7 +226,7 @@ jobs:
           sed -i "s|MONGODB_PRIVATE_IP|${{ steps.mongodb-ip.outputs.MONGODB_IP }}|g" secret.yaml
           echo "✓ Manifests updated"
 
-      - name: Deploy to Kubernetes (Direct Token Method with Retry)
+      - name: Deploy to Kubernetes with retry logic
         working-directory: kubernetes/manifests
         run: |
           set -e
@@ -274,24 +246,9 @@ jobs:
             echo "Deployment attempt $attempt of $MAX_ATTEMPTS..."
             
             # Get cluster info
-            CLUSTER_ENDPOINT=$(aws eks describe-cluster \
-              --name $CLUSTER_NAME \
-              --region $REGION \
-              --query 'cluster.endpoint' \
-              --output text)
-            
-            CLUSTER_CA=$(aws eks describe-cluster \
-              --name $CLUSTER_NAME \
-              --region $REGION \
-              --query 'cluster.certificateAuthority.data' \
-              --output text)
-            
-            # Generate fresh token
-            EKS_TOKEN=$(aws eks get-token \
-              --cluster-name $CLUSTER_NAME \
-              --region $REGION \
-              --query 'status.token' \
-              --output text)
+            CLUSTER_ENDPOINT=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.endpoint' --output text)
+            CLUSTER_CA=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.certificateAuthority.data' --output text)
+            EKS_TOKEN=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --query 'status.token' --output text)
             
             if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
               echo "❌ Failed to generate token"
@@ -300,15 +257,15 @@ jobs:
             
             echo "Token generated: ${#EKS_TOKEN} chars"
             
-            # Create kubeconfig with direct token (no aws-cli exec)
+            # Create kubeconfig with direct token
             mkdir -p ~/.kube
-            cat > ~/.kube/config <<KUBECONFIG_DEPLOY_EOF
+            cat > ~/.kube/config << 'KUBECONFIG_DEPLOY_EOF'
 apiVersion: v1
 kind: Config
 clusters:
 - cluster:
-    certificate-authority-data: $CLUSTER_CA
-    server: $CLUSTER_ENDPOINT
+    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
+    server: CLUSTER_ENDPOINT_PLACEHOLDER
   name: eks-cluster
 contexts:
 - context:
@@ -319,8 +276,13 @@ current-context: eks-context
 users:
 - name: eks-user
   user:
-    token: $EKS_TOKEN
+    token: EKS_TOKEN_PLACEHOLDER
 KUBECONFIG_DEPLOY_EOF
+            
+            # Replace placeholders
+            sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
+            sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
+            sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
@@ -333,15 +295,15 @@ KUBECONFIG_DEPLOY_EOF
             
             echo "✅ kubectl authentication successful!"
             
-            # Apply manifests with --validate=false to skip problematic validation
-            kubectl apply --validate=false -f namespace.yaml
-            kubectl apply --validate=false -f configmap.yaml
-            kubectl apply --validate=false -f secret.yaml
-            kubectl apply --validate=false -f serviceaccount.yaml
-            kubectl apply --validate=false -f rbac.yaml
-            kubectl apply --validate=false -f deployment.yaml
-            kubectl apply --validate=false -f service.yaml
-            kubectl apply --validate=false -f ingress.yaml
+            # Apply manifests with --validate=false
+            kubectl apply --validate=false -f namespace.yaml || return 1
+            kubectl apply --validate=false -f configmap.yaml || return 1
+            kubectl apply --validate=false -f secret.yaml || return 1
+            kubectl apply --validate=false -f serviceaccount.yaml || return 1
+            kubectl apply --validate=false -f rbac.yaml || return 1
+            kubectl apply --validate=false -f deployment.yaml || return 1
+            kubectl apply --validate=false -f service.yaml || return 1
+            kubectl apply --validate=false -f ingress.yaml || return 1
             
             echo "✅ All manifests applied!"
             return 0
@@ -381,33 +343,20 @@ KUBECONFIG_DEPLOY_EOF
 
       - name: Verify deployment
         run: |
-          # Refresh kubeconfig for verification
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.endpoint' \
-            --output text)
+          # Get cluster credentials
+          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          CLUSTER_CA=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.certificateAuthority.data' \
-            --output text)
-          
-          EKS_TOKEN=$(aws eks get-token \
-            --cluster-name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'status.token' \
-            --output text)
-          
+          # Create kubeconfig
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<KUBECONFIG_VERIFY_EOF
+          cat > ~/.kube/config << 'KUBECONFIG_STATUS_EOF'
 apiVersion: v1
 kind: Config
 clusters:
 - cluster:
-    certificate-authority-data: $CLUSTER_CA
-    server: $CLUSTER_ENDPOINT
+    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
+    server: CLUSTER_ENDPOINT_PLACEHOLDER
   name: eks-cluster
 contexts:
 - context:
@@ -418,8 +367,12 @@ current-context: eks-context
 users:
 - name: eks-user
   user:
-    token: $EKS_TOKEN
-KUBECONFIG_VERIFY_EOF
+    token: EKS_TOKEN_PLACEHOLDER
+KUBECONFIG_STATUS_EOF
+          
+          sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
+          sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
+          sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
@@ -430,33 +383,20 @@ KUBECONFIG_VERIFY_EOF
 
       - name: Verify wizexercise.txt in running pod
         run: |
-          # Refresh kubeconfig
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.endpoint' \
-            --output text)
+          # Get cluster credentials
+          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
+          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
+          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          CLUSTER_CA=$(aws eks describe-cluster \
-            --name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'cluster.certificateAuthority.data' \
-            --output text)
-          
-          EKS_TOKEN=$(aws eks get-token \
-            --cluster-name aws-security-lab-cluster \
-            --region ${{ env.AWS_REGION }} \
-            --query 'status.token' \
-            --output text)
-          
+          # Create kubeconfig
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<KUBECONFIG_POD_EOF
+          cat > ~/.kube/config << 'KUBECONFIG_VERIFY_EOF'
 apiVersion: v1
 kind: Config
 clusters:
 - cluster:
-    certificate-authority-data: $CLUSTER_CA
-    server: $CLUSTER_ENDPOINT
+    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
+    server: CLUSTER_ENDPOINT_PLACEHOLDER
   name: eks-cluster
 contexts:
 - context:
@@ -467,15 +407,19 @@ current-context: eks-context
 users:
 - name: eks-user
   user:
-    token: $EKS_TOKEN
-KUBECONFIG_POD_EOF
+    token: EKS_TOKEN_PLACEHOLDER
+KUBECONFIG_VERIFY_EOF
+          
+          sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
+          sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
+          sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
           POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
           
           if [ -z "$POD_NAME" ]; then
-            echo "⚠️  Could not get pod name, trying alternative method..."
+            echo "⚠️  Could not get pod name, trying alternative..."
             POD_NAME=$(kubectl get pods -n wiz-lab --no-headers 2>/dev/null | head -1 | awk '{print $1}' || echo "")
           fi
           
@@ -491,6 +435,5 @@ KUBECONFIG_POD_EOF
             echo "✓ wizexercise.txt verified in running container"
           else
             echo "❌ Failed to read wizexercise.txt"
-            kubectl get pod $POD_NAME -n wiz-lab || true
             exit 1
           fi

@@ -294,7 +294,7 @@ jobs:
           
           # Create temporary kubeconfig to access cluster
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
+          cat > ~/.kube/config <<KUBECONFIG_EOF
 apiVersion: v1
 kind: Config
 clusters:
@@ -312,7 +312,7 @@ users:
 - name: temp-user
   user:
     token: $EKS_TOKEN
-EOF
+KUBECONFIG_EOF
           
           echo "✓ Temporary kubeconfig created"
           
@@ -327,7 +327,7 @@ EOF
             echo "✓ Found existing aws-auth ConfigMap"
           else
             echo "⚠️  aws-auth ConfigMap not found, creating new one..."
-            cat > /tmp/aws-auth-current.yaml <<EOF
+            cat > /tmp/aws-auth-current.yaml <<CONFIGMAP_EOF
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -341,7 +341,7 @@ data:
         - system:bootstrappers
         - system:nodes
   mapUsers: ""
-EOF
+CONFIGMAP_EOF
           fi
           
           # Check if role is already in mapRoles

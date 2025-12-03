@@ -23,6 +23,11 @@ metadata:
     alb.ingress.kubernetes.io/healthy-threshold-count: '2'
     alb.ingress.kubernetes.io/unhealthy-threshold-count: '2'
     
+    # Subnet auto-discovery: ALB Controller will automatically discover subnets
+    # tagged with "kubernetes.io/role/elb" = "1" (for internet-facing ALB)
+    # Subnets are tagged in terraform/modules/vpc/main.tf
+    # To explicitly specify subnets, use: alb.ingress.kubernetes.io/subnets: subnet-xxx,subnet-yyy
+    
     # INTENTIONAL: No WAF configuration
     # Should enable AWS WAF for DDoS protection
     

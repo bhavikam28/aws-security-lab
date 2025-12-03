@@ -9,8 +9,13 @@ output "vpc_cidr_block" {
 }
 
 output "public_subnet_id" {
-  description = "ID of the public subnet"
-  value       = aws_subnet.public.id
+  description = "ID of the first public subnet (for backward compatibility)"
+  value       = aws_subnet.public[0].id
+}
+
+output "public_subnet_ids" {
+  description = "List of IDs of the public subnets"
+  value       = aws_subnet.public[*].id
 }
 
 output "private_subnet_ids" {

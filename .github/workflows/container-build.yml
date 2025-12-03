@@ -258,11 +258,30 @@ jobs:
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
             
-            # Test kubectl
-            if ! kubectl get namespaces --request-timeout=10s &>/dev/null; then
-              echo "⚠️  kubectl test failed"
-              echo "Debug: Kubeconfig contents (first 30 lines):"
-              head -30 ~/.kube/config 2>/dev/null || echo "Could not read kubeconfig"
+            # Test the exec command directly first
+            echo "Testing aws eks get-token command..."
+            if ! aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION &>/dev/null; then
+              echo "❌ aws eks get-token failed"
+              aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION 2>&1 | head -10
+              return 1
+            fi
+            echo "✓ aws eks get-token works"
+            
+            # Test kubectl with error output
+            echo "Testing kubectl authentication..."
+            KUBECTL_OUTPUT=$(kubectl get namespaces --request-timeout=10s 2>&1)
+            KUBECTL_EXIT=$?
+            
+            if [ $KUBECTL_EXIT -ne 0 ]; then
+              echo "⚠️  kubectl test failed (exit code: $KUBECTL_EXIT)"
+              echo "Error output:"
+              echo "$KUBECTL_OUTPUT" | head -20
+              
+              # Try to get more debug info
+              echo ""
+              echo "Testing exec command manually..."
+              aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json 2>&1 | head -5
+              
               return 1
             fi
             

@@ -148,30 +148,43 @@ jobs:
           echo "🔍 Verifying EKS Access Entry"
           echo "=========================================="
           
-          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
+          # Get the actual assumed role ARN (includes session name)
+          ASSUMED_ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+          echo "Assumed role ARN: $ASSUMED_ROLE_ARN"
+          
+          # Extract base role ARN from assumed role ARN
+          # Format: arn:aws:sts::ACCOUNT:assumed-role/ROLE_NAME/SESSION_NAME
+          # Convert to: arn:aws:iam::ACCOUNT:role/ROLE_NAME
+          BASE_ROLE_ARN=$(echo "$ASSUMED_ROLE_ARN" | sed 's|arn:aws:sts::|arn:aws:iam::|' | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
+          echo "Base role ARN: $BASE_ROLE_ARN"
+          
           CLUSTER_NAME="aws-security-lab-cluster"
           REGION="${{ env.AWS_REGION }}"
           
-          echo "Role ARN: ${ROLE_ARN:0:50}..."
           echo "Cluster: $CLUSTER_NAME"
           echo "Region: $REGION"
           echo ""
           
-          echo "Step 1: Checking access entry..."
+          echo "Step 1: Checking access entry with base role ARN..."
           if aws eks describe-access-entry \
             --cluster-name $CLUSTER_NAME \
-            --principal-arn "$ROLE_ARN" \
+            --principal-arn "$BASE_ROLE_ARN" \
             --region $REGION &>/dev/null; then
-            echo "✓ Access entry exists"
+            echo "✓ Access entry exists for base role"
           else
-            echo "⚠️  Access entry not found"
+            echo "⚠️  Access entry not found for $BASE_ROLE_ARN"
+            echo "Listing all access entries..."
+            aws eks list-access-entries \
+              --cluster-name $CLUSTER_NAME \
+              --region $REGION \
+              --output table || true
           fi
           
           echo ""
           echo "Step 2: Checking policy association..."
           if aws eks list-associated-access-policies \
             --cluster-name $CLUSTER_NAME \
-            --principal-arn "$ROLE_ARN" \
+            --principal-arn "$BASE_ROLE_ARN" \
             --region $REGION \
             --query 'associatedAccessPolicies[*].policyArn' \
             --output text 2>/dev/null | grep -q "AmazonEKSClusterAdminPolicy"; then
@@ -269,25 +282,60 @@ jobs:
             echo "Token preview: ${EKS_TOKEN:0:20}..."
             
             # Verify access entry exists and is correct
+            # IMPORTANT: Extract base role ARN from assumed role ARN
+            # Access entries are created with base role ARN, not assumed role ARN
             echo ""
             echo "Verifying access entry..."
-            ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
-            echo "Current role ARN: $ROLE_ARN"
+            ASSUMED_ROLE_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+            echo "Assumed role ARN: $ASSUMED_ROLE_ARN"
+            
+            # Extract base role ARN from assumed role ARN
+            # Format: arn:aws:sts::ACCOUNT:assumed-role/ROLE_NAME/SESSION_NAME
+            # Convert to: arn:aws:iam::ACCOUNT:role/ROLE_NAME
+            # Note: EKS access entries can be created with either iam:: or sts:: prefix
+            BASE_ROLE_ARN_IAM=$(echo "$ASSUMED_ROLE_ARN" | sed 's|arn:aws:sts::|arn:aws:iam::|' | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
+            BASE_ROLE_ARN_STS=$(echo "$ASSUMED_ROLE_ARN" | sed 's|assumed-role/\([^/]*\)/.*|role/\1|')
+            echo "Base role ARN (IAM format): $BASE_ROLE_ARN_IAM"
+            echo "Base role ARN (STS format): $BASE_ROLE_ARN_STS"
+            
+            # Try IAM format first, then STS format
+            BASE_ROLE_ARN="$BASE_ROLE_ARN_IAM"
+            if ! aws eks describe-access-entry \
+              --cluster-name $CLUSTER_NAME \
+              --principal-arn "$BASE_ROLE_ARN_IAM" \
+              --region $REGION &>/dev/null; then
+              # Try STS format
+              if aws eks describe-access-entry \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN_STS" \
+                --region $REGION &>/dev/null; then
+                BASE_ROLE_ARN="$BASE_ROLE_ARN_STS"
+                echo "Found access entry with STS format ARN"
+              fi
+            else
+              echo "Found access entry with IAM format ARN"
+            fi
+            echo "Using base role ARN: $BASE_ROLE_ARN"
             
             if ! aws eks describe-access-entry \
               --cluster-name $CLUSTER_NAME \
-              --principal-arn "$ROLE_ARN" \
+              --principal-arn "$BASE_ROLE_ARN" \
               --region $REGION &>/dev/null; then
-              echo "⚠️  WARNING: Access entry not found for $ROLE_ARN"
+              echo "⚠️  WARNING: Access entry not found for $BASE_ROLE_ARN"
               echo "This might be why authentication is failing"
             else
-              echo "✓ Access entry exists for this role"
+              echo "✓ Access entry exists for base role"
               ACCESS_ENTRY=$(aws eks describe-access-entry \
                 --cluster-name $CLUSTER_NAME \
-                --principal-arn "$ROLE_ARN" \
+                --principal-arn "$BASE_ROLE_ARN" \
                 --region $REGION \
                 --output json)
-              echo "Access entry username: $(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.kubernetesGroups[0] // .accessEntry.username // "N/A"')"
+              ACCESS_USERNAME=$(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.username // "N/A"')
+              ACCESS_GROUPS=$(echo "$ACCESS_ENTRY" | jq -r '.accessEntry.kubernetesGroups[] // empty' | tr '\n' ',' | sed 's/,$//')
+              echo "Access entry username: $ACCESS_USERNAME"
+              if [ -n "$ACCESS_GROUPS" ]; then
+                echo "Access entry groups: $ACCESS_GROUPS"
+              fi
             fi
             
             # Create kubeconfig using aws eks update-kubeconfig then replace exec with direct token

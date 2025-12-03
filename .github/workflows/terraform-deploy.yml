@@ -172,7 +172,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          role-session-name: GitHubActions-TerraformPlan
+          role-session-name: GitHubActions-Deployment
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com  # Explicitly set audience for OIDC
 
@@ -230,7 +230,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          role-session-name: GitHubActions-TerraformApply
+          role-session-name: GitHubActions-Deployment
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com  # Explicitly set audience for OIDC
 

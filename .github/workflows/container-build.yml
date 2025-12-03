@@ -414,14 +414,16 @@ jobs:
             fi
             echo "Using base role ARN: $BASE_ROLE_ARN"
             
-            if ! aws eks describe-access-entry \
+            ACCESS_ENTRY_EXISTS=false
+            ACCESS_ENTRY_BROKEN=false
+            
+            if aws eks describe-access-entry \
               --cluster-name $CLUSTER_NAME \
               --principal-arn "$BASE_ROLE_ARN" \
               --region $REGION &>/dev/null; then
-              echo "⚠️  WARNING: Access entry not found for $BASE_ROLE_ARN"
-              echo "This might be why authentication is failing"
-            else
               echo "✓ Access entry exists for base role"
+              ACCESS_ENTRY_EXISTS=true
+              
               ACCESS_ENTRY=$(aws eks describe-access-entry \
                 --cluster-name $CLUSTER_NAME \
                 --principal-arn "$BASE_ROLE_ARN" \
@@ -433,6 +435,94 @@ jobs:
               if [ -n "$ACCESS_GROUPS" ]; then
                 echo "Access entry groups: $ACCESS_GROUPS"
               fi
+              
+              # Check if username contains template variable (this is a bug)
+              if echo "$ACCESS_USERNAME" | grep -q "{{SessionName}}"; then
+                echo "⚠️  CRITICAL: Access entry username contains template variable: $ACCESS_USERNAME"
+                echo "⚠️  This will cause authentication to fail. Fixing now..."
+                ACCESS_ENTRY_BROKEN=true
+              fi
+            else
+              echo "⚠️  WARNING: Access entry not found for $BASE_ROLE_ARN"
+              echo "This might be why authentication is failing"
+            fi
+            
+            # Fix broken access entry
+            if [ "$ACCESS_ENTRY_BROKEN" = true ]; then
+              echo ""
+              echo "🔧 Fixing broken access entry..."
+              
+              # Disassociate all policies first
+              echo "Disassociating policies..."
+              POLICIES=$(aws eks list-associated-access-policies \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN" \
+                --region $REGION \
+                --query 'associatedAccessPolicies[*].policyArn' \
+                --output text 2>/dev/null || echo "")
+              
+              if [ -n "$POLICIES" ] && [ "$POLICIES" != "None" ]; then
+                echo "$POLICIES" | tr '\t' '\n' | while read -r POLICY_ARN; do
+                  if [ -n "$POLICY_ARN" ] && [ "$POLICY_ARN" != "None" ]; then
+                    echo "Disassociating policy: $POLICY_ARN"
+                    aws eks disassociate-access-policy \
+                      --cluster-name $CLUSTER_NAME \
+                      --principal-arn "$BASE_ROLE_ARN" \
+                      --policy-arn "$POLICY_ARN" \
+                      --region $REGION 2>/dev/null || true
+                  fi
+                done
+              fi
+              
+              # Delete the broken access entry
+              echo "Deleting broken access entry..."
+              aws eks delete-access-entry \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN" \
+                --region $REGION || true
+              
+              echo "Waiting 15 seconds for deletion to propagate..."
+              sleep 15
+              
+              # Create new access entry (without username - EKS will auto-generate)
+              echo "Creating new access entry (without username - EKS will auto-generate)..."
+              aws eks create-access-entry \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN" \
+                --type STANDARD \
+                --region $REGION || {
+                echo "⚠️  Failed to create access entry"
+                return 1
+              }
+              echo "✓ Access entry created"
+              
+              # Associate the ClusterAdmin policy
+              echo "Associating AmazonEKSClusterAdminPolicy..."
+              aws eks associate-access-policy \
+                --cluster-name $CLUSTER_NAME \
+                --principal-arn "$BASE_ROLE_ARN" \
+                --policy-arn "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy" \
+                --access-scope type=cluster \
+                --region $REGION || {
+                echo "⚠️  Failed to associate policy"
+                return 1
+              }
+              echo "✓ Policy associated"
+              
+              echo "Waiting 30 seconds for access entry and policy to fully propagate..."
+              sleep 30
+              
+              # Regenerate token after fixing access entry
+              echo "Regenerating token after access entry fix..."
+              TOKEN_JSON=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --output json)
+              EKS_TOKEN=$(echo "$TOKEN_JSON" | jq -r '.status.token // empty')
+              
+              if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ] || [ "$EKS_TOKEN" = "" ]; then
+                echo "❌ Failed to generate token after fix"
+                return 1
+              fi
+              
+              echo "✓ New token generated: ${#EKS_TOKEN} chars"
             fi
             
             # Create kubeconfig using aws eks update-kubeconfig then replace exec with direct token

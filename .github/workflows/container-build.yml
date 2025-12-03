@@ -196,6 +196,10 @@ jobs:
           echo "=========================================="
           echo "✅ Verification complete"
           echo "=========================================="
+          echo ""
+          echo "⚠️  Waiting 30 seconds for access entry to fully propagate to EKS API server..."
+          sleep 30
+          echo "✓ Wait complete, proceeding to deployment"
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -245,21 +249,11 @@ jobs:
             echo ""
             echo "Deployment attempt $attempt of $MAX_ATTEMPTS..."
             
-            # Get cluster info
-            CLUSTER_ENDPOINT=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.endpoint' --output text)
-            CLUSTER_CA=$(aws eks describe-cluster --name $CLUSTER_NAME --region $REGION --query 'cluster.certificateAuthority.data' --output text)
-            EKS_TOKEN=$(aws eks get-token --cluster-name $CLUSTER_NAME --region $REGION --query 'status.token' --output text)
-            
-            if [ -z "$EKS_TOKEN" ] || [ "$EKS_TOKEN" = "null" ]; then
-              echo "❌ Failed to generate token"
-              return 1
-            fi
-            
-            echo "Token generated: ${#EKS_TOKEN} chars"
-            
-            # Create kubeconfig with direct token (using printf to avoid YAML parsing issues)
-            mkdir -p ~/.kube
-            printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+            # Use aws eks update-kubeconfig (AWS official method)
+            aws eks update-kubeconfig \
+              --name $CLUSTER_NAME \
+              --region $REGION \
+              --alias eks-cluster
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
@@ -267,6 +261,8 @@ jobs:
             # Test kubectl
             if ! kubectl get namespaces --request-timeout=10s &>/dev/null; then
               echo "⚠️  kubectl test failed"
+              echo "Debug: Kubeconfig contents (first 30 lines):"
+              head -30 ~/.kube/config 2>/dev/null || echo "Could not read kubeconfig"
               return 1
             fi
             
@@ -320,14 +316,11 @@ jobs:
 
       - name: Verify deployment
         run: |
-          # Get cluster credentials
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Create kubeconfig (using printf to avoid YAML parsing issues)
-          mkdir -p ~/.kube
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+          # Use aws eks update-kubeconfig (AWS official method)
+          aws eks update-kubeconfig \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --alias eks-cluster
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
@@ -338,14 +331,11 @@ jobs:
 
       - name: Verify wizexercise.txt in running pod
         run: |
-          # Get cluster credentials
-          CLUSTER_ENDPOINT=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.endpoint' --output text)
-          CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
-          EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
-          
-          # Create kubeconfig (using printf to avoid YAML parsing issues)
-          mkdir -p ~/.kube
-          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
+          # Use aws eks update-kubeconfig (AWS official method)
+          aws eks update-kubeconfig \
+            --name aws-security-lab-cluster \
+            --region ${{ env.AWS_REGION }} \
+            --alias eks-cluster
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           

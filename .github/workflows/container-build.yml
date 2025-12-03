@@ -168,7 +168,6 @@ jobs:
 
   deploy-to-eks:
     name: Deploy to EKS
-# Triggered on push to main branch
     runs-on: ubuntu-latest
     needs: build-and-scan
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -259,6 +258,7 @@ jobs:
           echo "=========================================="
 
       - name: Configure EKS Authentication (aws-auth ConfigMap)
+        continue-on-error: true  # Optional fallback - access entries will work if this fails
         run: |
           set -e
           
@@ -295,30 +295,52 @@ jobs:
           
           # Create temporary kubeconfig to access cluster
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<'KUBECONFIG_EOF'
-apiVersion: v1
-kind: Config
-clusters:
-- cluster:
-    certificate-authority-data: ${CLUSTER_CA}
-    server: ${CLUSTER_ENDPOINT}
-  name: ${CLUSTER_NAME}
-contexts:
-- context:
-    cluster: ${CLUSTER_NAME}
-    user: temp-user
-  name: ${CLUSTER_NAME}
-current-context: ${CLUSTER_NAME}
-users:
-- name: temp-user
-  user:
-    token: ${EKS_TOKEN}
-KUBECONFIG_EOF
-          # Replace variables in kubeconfig
-          sed -i "s|\${CLUSTER_CA}|$CLUSTER_CA|g" ~/.kube/config
-          sed -i "s|\${CLUSTER_ENDPOINT}|$CLUSTER_ENDPOINT|g" ~/.kube/config
-          sed -i "s|\${CLUSTER_NAME}|$CLUSTER_NAME|g" ~/.kube/config
-          sed -i "s|\${EKS_TOKEN}|$EKS_TOKEN|g" ~/.kube/config
+          # Use Python to create kubeconfig (avoids YAML heredoc issues)
+          CLUSTER_NAME="$CLUSTER_NAME" \
+          CLUSTER_CA="$CLUSTER_CA" \
+          CLUSTER_ENDPOINT="$CLUSTER_ENDPOINT" \
+          EKS_TOKEN="$EKS_TOKEN" \
+          python3 << 'PYTHON_SCRIPT'
+import yaml
+import os
+
+cluster_name = os.environ['CLUSTER_NAME']
+cluster_ca = os.environ['CLUSTER_CA']
+cluster_endpoint = os.environ['CLUSTER_ENDPOINT']
+eks_token = os.environ['EKS_TOKEN']
+kubeconfig_path = os.path.expanduser('~/.kube/config')
+
+# Create kubeconfig structure
+config = {
+    'apiVersion': 'v1',
+    'kind': 'Config',
+    'clusters': [{
+        'name': cluster_name,
+        'cluster': {
+            'certificate-authority-data': cluster_ca,
+            'server': cluster_endpoint
+        }
+    }],
+    'contexts': [{
+        'name': cluster_name,
+        'context': {
+            'cluster': cluster_name,
+            'user': 'temp-user'
+        }
+    }],
+    'current-context': cluster_name,
+    'users': [{
+        'name': 'temp-user',
+        'user': {'token': eks_token}
+    }]
+}
+
+# Write kubeconfig
+with open(kubeconfig_path, 'w') as f:
+    yaml.dump(config, f, default_flow_style=False)
+
+print("✓ Kubeconfig created successfully")
+PYTHON_SCRIPT
           
           echo "✓ Temporary kubeconfig created"
           

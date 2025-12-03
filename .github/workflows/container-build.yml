@@ -257,32 +257,9 @@ jobs:
             
             echo "Token generated: ${#EKS_TOKEN} chars"
             
-            # Create kubeconfig with direct token
+            # Create kubeconfig with direct token (using printf to avoid YAML parsing issues)
             mkdir -p ~/.kube
-            cat > ~/.kube/config << 'KUBECONFIG_DEPLOY_EOF'
-apiVersion: v1
-kind: Config
-clusters:
-- cluster:
-    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
-    server: CLUSTER_ENDPOINT_PLACEHOLDER
-  name: eks-cluster
-contexts:
-- context:
-    cluster: eks-cluster
-    user: eks-user
-  name: eks-context
-current-context: eks-context
-users:
-- name: eks-user
-  user:
-    token: EKS_TOKEN_PLACEHOLDER
-KUBECONFIG_DEPLOY_EOF
-            
-            # Replace placeholders
-            sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
-            sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
-            sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
+            printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
@@ -348,31 +325,9 @@ KUBECONFIG_DEPLOY_EOF
           CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          # Create kubeconfig
+          # Create kubeconfig (using printf to avoid YAML parsing issues)
           mkdir -p ~/.kube
-          cat > ~/.kube/config << 'KUBECONFIG_STATUS_EOF'
-apiVersion: v1
-kind: Config
-clusters:
-- cluster:
-    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
-    server: CLUSTER_ENDPOINT_PLACEHOLDER
-  name: eks-cluster
-contexts:
-- context:
-    cluster: eks-cluster
-    user: eks-user
-  name: eks-context
-current-context: eks-context
-users:
-- name: eks-user
-  user:
-    token: EKS_TOKEN_PLACEHOLDER
-KUBECONFIG_STATUS_EOF
-          
-          sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
-          sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
-          sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
@@ -388,31 +343,9 @@ KUBECONFIG_STATUS_EOF
           CLUSTER_CA=$(aws eks describe-cluster --name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'cluster.certificateAuthority.data' --output text)
           EKS_TOKEN=$(aws eks get-token --cluster-name aws-security-lab-cluster --region ${{ env.AWS_REGION }} --query 'status.token' --output text)
           
-          # Create kubeconfig
+          # Create kubeconfig (using printf to avoid YAML parsing issues)
           mkdir -p ~/.kube
-          cat > ~/.kube/config << 'KUBECONFIG_VERIFY_EOF'
-apiVersion: v1
-kind: Config
-clusters:
-- cluster:
-    certificate-authority-data: CLUSTER_CA_PLACEHOLDER
-    server: CLUSTER_ENDPOINT_PLACEHOLDER
-  name: eks-cluster
-contexts:
-- context:
-    cluster: eks-cluster
-    user: eks-user
-  name: eks-context
-current-context: eks-context
-users:
-- name: eks-user
-  user:
-    token: EKS_TOKEN_PLACEHOLDER
-KUBECONFIG_VERIFY_EOF
-          
-          sed -i "s|CLUSTER_CA_PLACEHOLDER|$CLUSTER_CA|g" ~/.kube/config
-          sed -i "s|CLUSTER_ENDPOINT_PLACEHOLDER|$CLUSTER_ENDPOINT|g" ~/.kube/config
-          sed -i "s|EKS_TOKEN_PLACEHOLDER|$EKS_TOKEN|g" ~/.kube/config
+          printf 'apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    certificate-authority-data: %s\n    server: %s\n  name: eks-cluster\ncontexts:\n- context:\n    cluster: eks-cluster\n    user: eks-user\n  name: eks-context\ncurrent-context: eks-context\nusers:\n- name: eks-user\n  user:\n    token: %s\n' "$CLUSTER_CA" "$CLUSTER_ENDPOINT" "$EKS_TOKEN" > ~/.kube/config
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           

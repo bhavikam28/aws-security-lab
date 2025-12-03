@@ -79,14 +79,12 @@ spec:
         #     cpu: "500m"
         
         # INTENTIONAL: Volume mount for container escape
-        # Mounting docker.sock allows container escape
+        # Mounting host filesystem allows container escape
         volumeMounts:
-        - name: docker-sock
-          mountPath: /var/run/docker.sock
         - name: host-fs
           mountPath: /host
           readOnly: false
-        # Should not mount docker.sock or host filesystem
+        # Should not mount host filesystem
         
         # INTENTIONAL: No liveness or readiness probes
         # Kubernetes cannot detect unhealthy pods
@@ -108,12 +106,7 @@ spec:
       # hostNetwork: false  # Should remain false, but documented as risk
       
       volumes:
-      # INTENTIONAL: Docker socket mount (container escape vector)
-      - name: docker-sock
-        hostPath:
-          path: /var/run/docker.sock
-          type: Socket
-      # INTENTIONAL: Host filesystem mount
+      # INTENTIONAL: Host filesystem mount (container escape vector)
       - name: host-fs
         hostPath:
           path: /

@@ -302,7 +302,7 @@ jobs:
             
             # Create kubeconfig with direct token (no aws-cli exec)
             mkdir -p ~/.kube
-            cat > ~/.kube/config <<EOF
+            cat > ~/.kube/config <<KUBECONFIG_DEPLOY_EOF
 apiVersion: v1
 kind: Config
 clusters:
@@ -320,7 +320,7 @@ users:
 - name: eks-user
   user:
     token: $EKS_TOKEN
-EOF
+KUBECONFIG_DEPLOY_EOF
             
             # Clear cache
             rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
@@ -401,7 +401,7 @@ EOF
             --output text)
           
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
+          cat > ~/.kube/config <<KUBECONFIG_VERIFY_EOF
 apiVersion: v1
 kind: Config
 clusters:
@@ -419,7 +419,7 @@ users:
 - name: eks-user
   user:
     token: $EKS_TOKEN
-EOF
+KUBECONFIG_VERIFY_EOF
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
@@ -450,7 +450,7 @@ EOF
             --output text)
           
           mkdir -p ~/.kube
-          cat > ~/.kube/config <<EOF
+          cat > ~/.kube/config <<KUBECONFIG_POD_EOF
 apiVersion: v1
 kind: Config
 clusters:
@@ -468,7 +468,7 @@ users:
 - name: eks-user
   user:
     token: $EKS_TOKEN
-EOF
+KUBECONFIG_POD_EOF
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           

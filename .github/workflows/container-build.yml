@@ -295,52 +295,33 @@ jobs:
           
           # Create temporary kubeconfig to access cluster
           mkdir -p ~/.kube
-          # Use Python to create kubeconfig (avoids YAML heredoc issues)
-          CLUSTER_NAME="$CLUSTER_NAME" \
-          CLUSTER_CA="$CLUSTER_CA" \
-          CLUSTER_ENDPOINT="$CLUSTER_ENDPOINT" \
-          EKS_TOKEN="$EKS_TOKEN" \
-          python3 << 'PYTHON_SCRIPT'
+          # Use aws eks update-kubeconfig which handles everything automatically
+          aws eks update-kubeconfig \
+            --name $CLUSTER_NAME \
+            --region $REGION \
+            --kubeconfig ~/.kube/config
+          
+          # Update the token in kubeconfig using sed (simpler than Python)
+          # The aws eks update-kubeconfig creates the structure, we just need to update the token
+          if [ -f ~/.kube/config ]; then
+            # Get the current user name from kubeconfig
+            KUBE_USER=$(grep -A 1 "users:" ~/.kube/config | grep "name:" | head -1 | awk '{print $2}' || echo "default")
+            # Update token using Python in a way that doesn't conflict with YAML
+            python3 -c "
 import yaml
-import os
-
-cluster_name = os.environ['CLUSTER_NAME']
-cluster_ca = os.environ['CLUSTER_CA']
-cluster_endpoint = os.environ['CLUSTER_ENDPOINT']
-eks_token = os.environ['EKS_TOKEN']
-kubeconfig_path = os.path.expanduser('~/.kube/config')
-
-# Create kubeconfig structure
-config = {
-    'apiVersion': 'v1',
-    'kind': 'Config',
-    'clusters': [{
-        'name': cluster_name,
-        'cluster': {
-            'certificate-authority-data': cluster_ca,
-            'server': cluster_endpoint
-        }
-    }],
-    'contexts': [{
-        'name': cluster_name,
-        'context': {
-            'cluster': cluster_name,
-            'user': 'temp-user'
-        }
-    }],
-    'current-context': cluster_name,
-    'users': [{
-        'name': 'temp-user',
-        'user': {'token': eks_token}
-    }]
-}
-
-# Write kubeconfig
+import sys
+kubeconfig_path = '$HOME/.kube/config'
+with open(kubeconfig_path, 'r') as f:
+    config = yaml.safe_load(f) or {}
+if 'users' in config and len(config['users']) > 0:
+    if 'user' not in config['users'][0]:
+        config['users'][0]['user'] = {}
+    config['users'][0]['user']['token'] = '$EKS_TOKEN'
 with open(kubeconfig_path, 'w') as f:
     yaml.dump(config, f, default_flow_style=False)
-
-print("✓ Kubeconfig created successfully")
-PYTHON_SCRIPT
+print('✓ Kubeconfig updated with token')
+"
+          fi
           
           echo "✓ Temporary kubeconfig created"
           

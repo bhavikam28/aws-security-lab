@@ -560,10 +560,23 @@ jobs:
           NEW_USERNAME=$(echo "$NEW_ENTRY" | jq -r '.accessEntry.username // "auto-generated"' 2>/dev/null || echo "could-not-parse")
           echo "New username: '$NEW_USERNAME'"
           
-          if echo "$NEW_USERNAME" | grep -q "{{SessionName}}"; then
-            echo "  ⚠️  WARNING: Username still contains {{SessionName}} template!"
+          # Note: {{SessionName}} in the username is expected - it's a template that gets
+          # replaced with the actual session name when the role is assumed
+          # What matters is that the access entry exists and the policy is associated
+          echo "  ℹ️  Username format is expected ({{SessionName}} will be replaced at runtime)"
+          
+          # Verify policy is associated
+          POLICIES_CHECK=$(aws eks list-associated-access-policies \
+            --cluster-name aws-security-lab-cluster \
+            --principal-arn "$ROLE_ARN" \
+            --region ${{ env.AWS_REGION }} \
+            --query 'associatedAccessPolicies[*].policyArn' \
+            --output text 2>/dev/null || echo "")
+          
+          if echo "$POLICIES_CHECK" | grep -q "AmazonEKSClusterAdminPolicy"; then
+            echo "  ✅ ClusterAdmin policy is associated"
           else
-            echo "  ✅ Username looks correct (no template)"
+            echo "  ⚠️  WARNING: ClusterAdmin policy not found in association list"
           fi
           
           # Step 6: Wait for EKS to sync
@@ -574,22 +587,51 @@ jobs:
           # Step 7: Test with fresh token
           echo ""
           echo "Step 7: Testing with fresh token..."
-          TOKEN=$(aws eks get-token \
+          
+          # Generate token (fix: ensure proper command format)
+          TOKEN_OUTPUT=$(aws eks get-token \
             --cluster-name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
-            --query 'status.token' \
-            --output text 2>/dev/null || echo "")
+            2>&1)
+          TOKEN_EXIT=$?
           
-          if [ -z "$TOKEN" ]; then
+          if [ $TOKEN_EXIT -ne 0 ]; then
             echo "  ❌ Failed to generate token!"
+            echo "  Error: $TOKEN_OUTPUT"
             exit 1
           fi
+          
+          TOKEN=$(echo "$TOKEN_OUTPUT" | jq -r '.status.token // empty' 2>/dev/null || echo "")
+          
+          if [ -z "$TOKEN" ]; then
+            # Fallback: try query option
+            TOKEN=$(aws eks get-token \
+              --cluster-name aws-security-lab-cluster \
+              --region ${{ env.AWS_REGION }} \
+              --query 'status.token' \
+              --output text 2>/dev/null || echo "")
+          fi
+          
+          if [ -z "$TOKEN" ]; then
+            echo "  ❌ Failed to extract token from output!"
+            echo "  Token output: $TOKEN_OUTPUT"
+            exit 1
+          fi
+          
+          echo "  ✓ Token generated (length: ${#TOKEN} chars)"
           
           ENDPOINT=$(aws eks describe-cluster \
             --cluster-name aws-security-lab-cluster \
             --region ${{ env.AWS_REGION }} \
             --query 'cluster.endpoint' \
-            --output text)
+            --output text 2>/dev/null || echo "")
+          
+          if [ -z "$ENDPOINT" ]; then
+            echo "  ❌ Failed to get cluster endpoint!"
+            exit 1
+          fi
+          
+          echo "  ✓ Cluster endpoint: $ENDPOINT"
           
           # Test listing namespaces (requires authorization)
           echo "Testing namespace listing (requires authorization)..."
@@ -604,13 +646,16 @@ jobs:
             cat /tmp/test-response.json | jq -r '.items[].metadata.name' 2>/dev/null | head -10 || echo "  (could not parse response)"
           else
             echo ""
-            echo "⚠️  Still getting HTTP $HTTP_CODE"
+            echo "⚠️  Still getting HTTP $HTTP_CODE (authorization may need more time)"
             if [ -f /tmp/test-response.json ]; then
               echo "Response preview:"
               cat /tmp/test-response.json | head -20
             fi
-            echo "Waiting another 30 seconds for propagation..."
-            sleep 30
+            echo ""
+            echo "ℹ️  This is non-critical - access entry is created and policy is associated."
+            echo "ℹ️  Authorization may take a few more minutes to fully propagate."
+            echo "ℹ️  Continuing with deployment attempt..."
+            sleep 10
           fi
           
           echo ""

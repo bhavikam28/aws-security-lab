@@ -60,7 +60,7 @@ This demonstrates why **detection alone is insufficient**:
 2. **AWS Config**: Detects in ~15 minutes (evaluation period)
 3. **GuardDuty**: May detect in 1-2 hours (if active exploitation)
 4. **Security Hub**: Aggregates findings next day
-5. **Wiz**: Shows complete attack path immediately
+5. **CSPM Tools**: Show complete attack path immediately
 
 ## Preventative Controls
 

@@ -20,7 +20,7 @@ func health(c *gin.Context) {
 	})
 }
 
-// Wiz exercise file endpoint
+// Exercise file endpoint (verification)
 func wizexercise(c *gin.Context) {
 	content, err := os.ReadFile("/app/wizexercise.txt")
 	if err != nil {

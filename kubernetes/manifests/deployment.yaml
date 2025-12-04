@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: todo-app
-  namespace: wiz-lab
+  namespace: security-lab
   labels:
     app: todo-app
 spec:

@@ -133,7 +133,7 @@ resource "aws_s3_object" "readme" {
     MongoDB Backup Storage
     ======================
     
-    This bucket contains daily MongoDB backups from the Wiz Security Lab.
+    This bucket contains daily MongoDB backups from the AWS Security Lab.
     
     WARNING: This bucket is intentionally public for demonstration purposes.
     DO NOT store real customer data here.

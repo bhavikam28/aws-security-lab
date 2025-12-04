@@ -1,6 +1,6 @@
 # Kubernetes Manifests
 
-Kubernetes manifests for deploying the Wiz Todo Application to EKS.
+Kubernetes manifests for deploying the Todo Application to EKS.
 
 ## ⚠️ CRITICAL: Intentional Security Misconfigurations
 
@@ -81,15 +81,15 @@ These manifests contain **intentional security vulnerabilities** for demonstrati
 
 4. **Verify deployment**:
    ```bash
-   kubectl get pods -n wiz-lab
-   kubectl get ingress -n wiz-lab
-   kubectl get svc -n wiz-lab
+   kubectl get pods -n security-lab
+   kubectl get ingress -n security-lab
+   kubectl get svc -n security-lab
    ```
 
 5. **Verify wizexercise.txt**:
    ```bash
-   POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
-   kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt
+   POD_NAME=$(kubectl get pods -n security-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
+   kubectl exec -n security-lab $POD_NAME -- cat /app/wizexercise.txt
    ```
 
 ## Production Recommendations

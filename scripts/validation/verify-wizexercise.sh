@@ -4,7 +4,7 @@
 
 set -e
 
-NAMESPACE="${NAMESPACE:-wiz-lab}"
+NAMESPACE="${NAMESPACE:-security-lab}"
 APP_LABEL="${APP_LABEL:-app=todo-app}"
 
 echo "=== Verifying wizexercise.txt in Container ==="

@@ -1,9 +1,9 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: wiz-lab
+  name: security-lab
   labels:
-    name: wiz-lab
+    name: security-lab
     environment: lab
     project: wiz-exercise
 

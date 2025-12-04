@@ -32,15 +32,14 @@ jobs:
       # For this lab, we're only scanning the Terraform code itself
 
       # Traditional Scanners: Find individual misconfigurations
-      # WIZ COMPARISON: Traditional scanners show:
+      # These tools show separate, unconnected findings:
       # - "SSH exposed" (Checkov)
       # - "Public S3 bucket" (tfsec)  
       # - "Overly permissive IAM" (Trivy)
-      # As separate, unconnected findings
       #
-      # Wiz would show the complete picture:
+      # For complete attack path analysis, consider CSPM tools that show:
       # - Attack Path: SSH exposure → IAM escalation → S3 exfiltration
-      # - Toxic Combination: All 3 vulnerabilities create critical risk
+      # - Toxic Combination: Multiple vulnerabilities that create critical risk
       # - Business Impact: Complete data breach possible in <30 minutes
       # - Graph Visualization: How vulnerabilities connect to create attack paths
 
@@ -74,12 +73,11 @@ jobs:
           # Don't fail on findings - we have INTENTIONAL misconfigs for demo
           exit-code: '0'
 
-      # WIZ INTEGRATION POINT:
-      # If Wiz API access were available, we would add:
-      # - name: Run Wiz Comprehensive Scan
-      #   This would scan both IaC and running infrastructure,
-      #   showing complete attack paths and toxic combinations
-      #   that traditional point tools miss
+      # CSPM INTEGRATION POINT:
+      # For complete attack path analysis, integrate a CSPM tool
+      # that scans both IaC and running infrastructure,
+      # showing complete attack paths and toxic combinations
+      # that traditional point tools miss
 
       - name: Upload scan results
         uses: actions/upload-artifact@v4
@@ -96,7 +94,7 @@ jobs:
           cat >> $GITHUB_STEP_SUMMARY << 'HEADER'
           # 🛡️ AWS Security Lab - Infrastructure Scan Report
           
-          > **Project**: Wiz Technical Exercise - Security Demonstration Lab  
+          > **Project**: AWS Security Lab - Infrastructure Security Demonstration  
           > **Purpose**: Detect security misconfigurations in Infrastructure-as-Code  
           > **Note**: All findings are **INTENTIONAL vulnerabilities** for demonstration
           
@@ -250,7 +248,7 @@ jobs:
           cat >> $GITHUB_STEP_SUMMARY << 'ATTACK_PATHS'
           ## ⚔️ Attack Path Analysis
           
-          > **Key Insight**: Individual findings combine to create exploitable attack paths. This is what Wiz excels at detecting.
+          > **Key Insight**: Individual findings combine to create exploitable attack paths. CSPM tools excel at detecting these.
           
           | Attack Chain | Severity | Vulnerable Components | Business Impact |
           |--------------|----------|----------------------|-----------------|
@@ -271,7 +269,7 @@ jobs:
           
           ---
           
-          > ⚠️ **Important**: All vulnerabilities in this report are **INTENTIONAL** for the Wiz Technical Exercise demonstration. These configurations should **NEVER** be used in production.
+          > ⚠️ **Important**: All vulnerabilities in this report are **INTENTIONAL** for security demonstration purposes. These configurations should **NEVER** be used in production.
           
           ATTACK_PATHS
 

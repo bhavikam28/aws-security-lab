@@ -1,17 +1,15 @@
-Wiz Technical Exercise
-======================
+AWS Security Lab - Container Verification
+=========================================
 
-This file is included in the container image to demonstrate:
-1. Custom file inclusion in Docker images
-2. Container image validation
-3. Build process documentation
-
-Name: [TO BE UPDATED BY SUBMITTER]
-Date: [TO BE UPDATED ON DEPLOYMENT]
+Author: Bhavika Mantri
+Date: December 2024
 Project: AWS Security Lab
 
-This file was added to the container image via the Dockerfile COPY command.
-It can be verified in the running container using:
-  kubectl exec <pod-name> -- cat /app/wizexercise.txt
+This file demonstrates custom file inclusion in Docker container images.
+It validates the build process and container deployment.
 
-NOTE: This file must be updated with the actual submitter's name and date before final submission.
+Verification:
+  kubectl exec -n security-lab <pod-name> -- cat /app/wizexercise.txt
+
+Built with: Go + Gin Framework + MongoDB
+Platform: AWS EKS with ALB Ingress Controller

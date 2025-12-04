@@ -139,7 +139,7 @@ echo ""
 echo "Next steps:"
 echo "1. Apply your ingress manifest: kubectl apply -f kubernetes/manifests/ingress.yaml"
 echo "2. Wait 2-3 minutes for ALB to be provisioned"
-echo "3. Get ALB URL: kubectl get ingress -n wiz-lab"
+echo "3. Get ALB URL: kubectl get ingress -n security-lab"
 echo ""
 
 # Cleanup

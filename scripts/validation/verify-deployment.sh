@@ -4,7 +4,7 @@
 
 set -e
 
-echo "=== Wiz Security Lab Deployment Verification ==="
+echo "=== AWS Security Lab Deployment Verification ==="
 echo ""
 
 # Check prerequisites
@@ -23,16 +23,16 @@ echo ""
 
 # Check namespace
 echo "3. Checking namespace..."
-kubectl get namespace wiz-lab >/dev/null 2>&1 || { echo "❌ Namespace wiz-lab not found"; exit 1; }
+kubectl get namespace security-lab >/dev/null 2>&1 || { echo "❌ Namespace security-lab not found"; exit 1; }
 echo "✅ Namespace exists"
 echo ""
 
 # Check pods
 echo "4. Checking application pods..."
-PODS=$(kubectl get pods -n wiz-lab -l app=todo-app --no-headers | wc -l)
+PODS=$(kubectl get pods -n security-lab -l app=todo-app --no-headers | wc -l)
 if [ "$PODS" -gt 0 ]; then
   echo "✅ Found $PODS pod(s)"
-  kubectl get pods -n wiz-lab -l app=todo-app
+  kubectl get pods -n security-lab -l app=todo-app
 else
   echo "❌ No pods found"
   exit 1
@@ -51,10 +51,10 @@ echo ""
 
 # Check ingress
 echo "6. Checking ingress..."
-INGRESS=$(kubectl get ingress -n wiz-lab --no-headers | wc -l)
+INGRESS=$(kubectl get ingress -n security-lab --no-headers | wc -l)
 if [ "$INGRESS" -gt 0 ]; then
   echo "✅ Ingress configured"
-  kubectl get ingress -n wiz-lab
+  kubectl get ingress -n security-lab
 else
   echo "❌ No ingress found"
 fi
@@ -67,8 +67,8 @@ echo ""
 
 # Check MongoDB connection
 echo "8. Checking MongoDB connection from pod..."
-POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
-if kubectl exec -n wiz-lab $POD_NAME -- wget -q -O- http://localhost:8080/health 2>/dev/null | grep -q "healthy" || kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt >/dev/null 2>&1; then
+POD_NAME=$(kubectl get pods -n security-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
+if kubectl exec -n security-lab $POD_NAME -- wget -q -O- http://localhost:8080/health 2>/dev/null | grep -q "healthy" || kubectl exec -n security-lab $POD_NAME -- cat /app/wizexercise.txt >/dev/null 2>&1; then
   echo "✅ Application health check passed"
 else
   echo "⚠️  Application health check failed"
@@ -79,7 +79,7 @@ echo "=== Verification Summary ==="
 echo "✅ All critical checks passed"
 echo ""
 echo "Next steps:"
-echo "1. Access application: kubectl get ingress -n wiz-lab"
+echo "1. Access application: kubectl get ingress -n security-lab"
 echo "2. Verify wizexercise.txt: ./scripts/validation/verify-wizexercise.sh"
 echo "3. Test API: curl http://<ingress-url>/api/todos"
 

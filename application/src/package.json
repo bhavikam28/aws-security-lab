@@ -1,7 +1,7 @@
 {
   "name": "wiz-todo-app",
   "version": "1.0.0",
-  "description": "Todo application for Wiz Security Lab - demonstrates MongoDB integration",
+  "description": "Todo application for AWS Security Lab - demonstrates MongoDB integration",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -19,7 +19,7 @@
   "engines": {
     "node": ">=14.0.0"
   },
-  "author": "Wiz Security Lab",
+  "author": "Bhavika Mantri",
   "license": "MIT"
 }
 

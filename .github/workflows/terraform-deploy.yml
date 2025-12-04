@@ -84,20 +84,20 @@ jobs:
       # LIMITATION: They show individual issues but don't connect them into attack paths
       # They don't show: "SSH exposure + IAM escalation = Complete account compromise"
       #
-      # WIZ VALUE PROPOSITION:
-      # Wiz would scan the same infrastructure and show:
+      # CSPM VALUE PROPOSITION:
+      # Cloud Security Posture Management tools scan the same infrastructure and show:
       # 1. Complete attack paths: SSH → IAM role → Privilege escalation → S3 access
       # 2. Toxic combinations: Multiple vulnerabilities that create critical risk
       # 3. Business impact: "This allows complete data exfiltration in <30 minutes"
       # 4. Graph-based analysis: Visual representation of how vulnerabilities connect
       # 5. Runtime + Code: Scans both IaC and running infrastructure for complete picture
       #
-      # Example Wiz Finding:
+      # Example CSPM Finding:
       # "Critical Attack Path: EC2 instance with SSH 0.0.0.0/0 + IAM role with iam:PassRole
       #  allows attacker to: 1) Compromise via SSH, 2) Use IAM role to create admin instance,
       #  3) Access EKS cluster, 4) Exfiltrate data from public S3 bucket"
       #
-      # This demonstrates why Wiz is valuable: It shows the complete risk picture,
+      # This demonstrates why CSPM tools are valuable: They show the complete risk picture,
       # not just individual findings that may seem minor in isolation.
 
       - name: Run Checkov
@@ -131,17 +131,9 @@ jobs:
           output: 'trivy-results.sarif'
           exit-code: '0'  # INTENTIONAL: Don't fail on findings
 
-      # NOTE: Wiz IaC Scanning would be integrated here if Wiz API access is available
-      # Wiz CLI can scan Terraform files and provide attack path analysis
-      # Example integration (when WIZ_API_TOKEN is available):
-      # - name: Run Wiz IaC Scan
-      #   uses: wiz-io/wiz-action@main
-      #   with:
-      #     wiz-api-token: ${{ secrets.WIZ_API_TOKEN }}
-      #     wiz-auth-url: ${{ secrets.WIZ_AUTH_URL }}
-      #     scan-type: 'iac'
-      #     scan-path: 'terraform/'
-      #   This would show complete attack paths, not just individual findings
+      # NOTE: CSPM IaC Scanning can be integrated here for attack path analysis
+      # CSPM tools can scan Terraform files and provide comprehensive security insights
+      # This would show complete attack paths, not just individual findings
 
       # Upload SARIF results for scanners that produce them.
       # Skip tfsec because it doesn't generate a SARIF file in this workflow.

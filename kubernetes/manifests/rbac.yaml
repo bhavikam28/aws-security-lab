@@ -13,7 +13,7 @@ metadata:
 subjects:
 - kind: ServiceAccount
   name: todo-app-sa
-  namespace: wiz-lab
+  namespace: security-lab
 roleRef:
   kind: ClusterRole
   name: cluster-admin

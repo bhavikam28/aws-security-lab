@@ -83,7 +83,7 @@ module "mongodb" {
   public_subnet_id    = module.vpc.public_subnet_id
   eks_security_group_id = module.eks.cluster_security_group_id
   instance_type       = "t3.medium"
-  key_pair_name       = "wiz-lab-keypair"
+  key_pair_name       = "security-lab-keypair"
   
   mongodb_version     = "4.4.6"
   mongodb_admin_user  = "admin"

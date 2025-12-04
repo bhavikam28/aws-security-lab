@@ -344,11 +344,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 👤 Author
 
-**Bhavika's Brother-in-Law**
+**Bhavika Mantri**
 
 - Cloud Security Engineer
-- AWS Certified Solutions Architect Professional
-- Expertise: Cloud Security, Kubernetes, DevSecOps
+- Expertise: Cloud Security, Kubernetes, DevSecOps, AWS Architecture
 
 ---
 

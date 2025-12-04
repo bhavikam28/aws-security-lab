@@ -72,7 +72,7 @@ Connected to MONGO -> mongodb://localhost:27017/wizlab
 Open your browser and go to:
 - **Login Page**: http://localhost:8080
 - **Health Check**: http://localhost:8080/health
-- **Wiz Exercise**: http://localhost:8080/wizexercise
+- **Verification**: http://localhost:8080/wizexercise
 
 ## Using the Application
 

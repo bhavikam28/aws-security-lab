@@ -2,7 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: todo-app-ingress
-  namespace: wiz-lab
+  namespace: security-lab
   annotations:
     # ALB Ingress Controller annotations
     kubernetes.io/ingress.class: alb

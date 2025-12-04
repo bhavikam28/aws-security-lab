@@ -1,5 +1,5 @@
 #!/bin/bash
-# Complete cleanup script for Wiz Security Lab
+# Complete cleanup script for AWS Security Lab
 # Destroys all resources created by the deployment
 
 set -e
@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-echo "=== Wiz Security Lab Cleanup ==="
+echo "=== AWS Security Lab Cleanup ==="
 echo ""
 echo "⚠️  WARNING: This will destroy all resources!"
 echo ""
@@ -19,11 +19,11 @@ fi
 
 # Delete Kubernetes resources
 echo "1. Deleting Kubernetes resources..."
-if kubectl get namespace wiz-lab >/dev/null 2>&1; then
-  kubectl delete namespace wiz-lab --wait=true --timeout=5m || true
+if kubectl get namespace security-lab >/dev/null 2>&1; then
+  kubectl delete namespace security-lab --wait=true --timeout=5m || true
   echo "✅ Kubernetes resources deleted"
 else
-  echo "⚠️  Namespace wiz-lab not found"
+  echo "⚠️  Namespace security-lab not found"
 fi
 echo ""
 

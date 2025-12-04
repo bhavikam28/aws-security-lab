@@ -61,7 +61,7 @@ This module is designed to demonstrate Kubernetes security vulnerabilities and a
 module "eks" {
   source = "../../modules/eks-cluster"
 
-  cluster_name        = "wiz-lab-cluster"
+  cluster_name        = "security-lab-cluster"
   cluster_version     = "1.27"
   vpc_id             = module.vpc.vpc_id
   private_subnet_ids = module.vpc.private_subnet_ids
@@ -69,7 +69,7 @@ module "eks" {
   node_min_size      = 2
   node_max_size      = 4
   node_desired_size  = 2
-  key_pair_name      = "wiz-lab-keypair"
+  key_pair_name      = "security-lab-keypair"
 
   tags = {
     Environment = "lab"

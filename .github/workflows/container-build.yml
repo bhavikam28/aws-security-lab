@@ -18,7 +18,7 @@ on:
 
 env:
   AWS_REGION: us-east-1
-  ECR_REPOSITORY: wiz-todo-app
+  ECR_REPOSITORY: todo-app
 
 jobs:
   build-and-scan:
@@ -496,8 +496,8 @@ jobs:
             # IMPORTANT: Restart pods to pick up new secret values (MongoDB IP)
             echo ""
             echo "Restarting deployment to pick up new secret values..."
-            kubectl rollout restart deployment/todo-app -n wiz-lab
-            kubectl rollout status deployment/todo-app -n wiz-lab --timeout=120s
+            kubectl rollout restart deployment/todo-app -n security-lab
+            kubectl rollout status deployment/todo-app -n security-lab --timeout=120s
             echo "✅ Deployment restarted successfully!"
             return 0
           }
@@ -518,7 +518,7 @@ jobs:
                 # Wait for rollout
                 echo ""
                 echo "⏳ Waiting for deployment rollout..."
-                kubectl rollout status deployment/todo-app -n wiz-lab --timeout=5m || echo "⚠️  Rollout check timed out"
+                kubectl rollout status deployment/todo-app -n security-lab --timeout=5m || echo "⚠️  Rollout check timed out"
                 
                 exit 0
               else
@@ -567,9 +567,9 @@ jobs:
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
           echo "Checking deployment status..."
-          kubectl get pods -n wiz-lab || echo "⚠️  Could not get pods"
-          kubectl get svc -n wiz-lab || echo "⚠️  Could not get services"
-          kubectl get ingress -n wiz-lab || echo "⚠️  Could not get ingress"
+          kubectl get pods -n security-lab || echo "⚠️  Could not get pods"
+          kubectl get svc -n security-lab || echo "⚠️  Could not get services"
+          kubectl get ingress -n security-lab || echo "⚠️  Could not get ingress"
 
       - name: Verify wizexercise.txt in running pod
         if: success()
@@ -581,22 +581,22 @@ jobs:
           
           rm -rf ~/.kube/cache ~/.kube/http-cache 2>/dev/null || true
           
-          POD_NAME=$(kubectl get pods -n wiz-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+          POD_NAME=$(kubectl get pods -n security-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
           
           if [ -z "$POD_NAME" ]; then
             echo "⚠️  Could not get pod name, trying alternative..."
-            POD_NAME=$(kubectl get pods -n wiz-lab --no-headers 2>/dev/null | head -1 | awk '{print $1}' || echo "")
+            POD_NAME=$(kubectl get pods -n security-lab --no-headers 2>/dev/null | head -1 | awk '{print $1}' || echo "")
           fi
           
           if [ -z "$POD_NAME" ]; then
             echo "❌ Could not find pod"
-            kubectl get pods -n wiz-lab || true
+            kubectl get pods -n security-lab || true
             exit 1
           fi
           
           echo "Found pod: $POD_NAME"
           
-          if kubectl exec -n wiz-lab $POD_NAME -- cat /app/wizexercise.txt; then
+          if kubectl exec -n security-lab $POD_NAME -- cat /app/wizexercise.txt; then
             echo "✓ wizexercise.txt verified in running container"
           else
             echo "❌ Failed to read wizexercise.txt"

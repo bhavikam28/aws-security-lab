@@ -1,5 +1,5 @@
 #!/bin/bash
-# Complete deployment script for Wiz Security Lab
+# Complete deployment script for AWS Security Lab
 # This script automates the entire deployment process
 
 set -e
@@ -7,7 +7,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-echo "=== Wiz Security Lab Deployment ==="
+echo "=== AWS Security Lab Deployment ==="
 echo ""
 
 # Check prerequisites
@@ -87,7 +87,7 @@ echo ""
 
 # Wait for deployment
 echo "7. Waiting for deployment to be ready..."
-kubectl wait --for=condition=available --timeout=5m deployment/todo-app -n wiz-lab
+kubectl wait --for=condition=available --timeout=5m deployment/todo-app -n security-lab
 echo "✅ Deployment ready"
 echo ""
 
@@ -100,6 +100,6 @@ echo ""
 echo "=== Deployment Complete ==="
 echo ""
 echo "Application URL:"
-kubectl get ingress -n wiz-lab -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'
+kubectl get ingress -n security-lab -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'
 echo ""
 

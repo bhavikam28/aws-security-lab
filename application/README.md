@@ -1,6 +1,6 @@
-# Wiz Todo Application (Go)
+# Todo Application (Go)
 
-A Go-based todo application with MongoDB integration, designed for the Wiz Security Lab.
+A Go-based todo application with MongoDB integration, designed for the AWS Security Lab.
 
 ## Quick Start
 

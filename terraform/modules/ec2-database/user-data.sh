@@ -92,7 +92,7 @@ db.createUser({
   pwd: 'AppPassword123!',
   roles: [{ role: 'readWrite', db: '${mongodb_database}' }]
 });
-db.todos.insertOne({ title: 'Welcome to Wiz Lab', completed: false, createdAt: new Date() });
+db.todos.insertOne({ title: 'Welcome to AWS Security Lab', completed: false, createdAt: new Date() });
 "
 
 # Install AWS CLI for backup script

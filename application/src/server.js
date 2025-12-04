@@ -1,4 +1,4 @@
-// Wiz Todo Application
+// Todo Application
 // Simple Node.js application with MongoDB integration
 // INTENTIONAL: Contains security vulnerabilities for demonstration
 
@@ -133,7 +133,7 @@ app.delete('/api/todos/:id', async (req, res) => {
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({
-    message: 'Wiz Todo Application',
+    message: 'Todo Application',
     version: '1.0.0',
     endpoints: {
       health: '/health',
@@ -183,9 +183,9 @@ async function startServer() {
   await connectToMongoDB();
   
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Wiz Todo Application listening on port ${PORT}`);
+    console.log(`Todo Application listening on port ${PORT}`);
     console.log(`Health check: http://localhost:${PORT}/health`);
-    console.log(`Wiz exercise file: http://localhost:${PORT}/wizexercise`);
+    console.log(`Verification file: http://localhost:${PORT}/wizexercise`);
   });
 }
 

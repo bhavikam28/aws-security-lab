@@ -1,4 +1,4 @@
-# Outputs for the Wiz Security Lab infrastructure
+# Outputs for the AWS Security Lab infrastructure
 
 # Network
 output "vpc_id" {

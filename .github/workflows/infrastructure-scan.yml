@@ -93,51 +93,142 @@ jobs:
 
       - name: Generate security report
         run: |
-          echo "## 🔒 Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          cat >> $GITHUB_STEP_SUMMARY << 'HEADER'
+          # 🛡️ Infrastructure Security Scan Report
+          
+          > **Purpose**: This scan detects security misconfigurations in Infrastructure-as-Code (Terraform).
+          > **Note**: Findings below are **INTENTIONAL** vulnerabilities for this security demonstration project.
+          
+          ---
+          
+          ## 📊 Executive Summary
+          
+          HEADER
+          
+          # Calculate totals
+          CHECKOV_PASSED=$(cat checkov-results.json 2>/dev/null | jq '.results.passed_checks | length' 2>/dev/null || echo "0")
+          CHECKOV_FAILED=$(cat checkov-results.json 2>/dev/null | jq '.results.failed_checks | length' 2>/dev/null || echo "0")
+          TFSEC_TOTAL=$(cat tfsec-results.json 2>/dev/null | jq '.results | length' 2>/dev/null || echo "0")
+          TRIVY_TOTAL=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations // [] | length] | add' 2>/dev/null || echo "0")
+          
+          echo "| Scanner | Passed | Failed/Issues |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|--------|---------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Checkov** (Bridgecrew) | $CHECKOV_PASSED | $CHECKOV_FAILED |" >> $GITHUB_STEP_SUMMARY
+          echo "| **tfsec** (Aqua Security) | - | $TFSEC_TOTAL |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Trivy** (Aqua Security) | - | $TRIVY_TOTAL |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          echo "### Checkov Findings" >> $GITHUB_STEP_SUMMARY
+          # ============ SEVERITY BREAKDOWN ============
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 🚨 Findings by Severity" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # CRITICAL
+          echo "### 🔴 CRITICAL" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "<details><summary>Click to expand CRITICAL findings</summary>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "CRITICAL") | "| \(.rule_id) | \(.rule_description) | `\(.location.filename | split("/") | last)` |"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "CRITICAL") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # HIGH
+          echo "### 🟠 HIGH" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "<details><summary>Click to expand HIGH findings</summary>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "HIGH") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "HIGH") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # MEDIUM
+          echo "### 🟡 MEDIUM" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "<details><summary>Click to expand MEDIUM findings</summary>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "MEDIUM") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "MEDIUM") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # LOW
+          echo "### 🟢 LOW" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "<details><summary>Click to expand LOW findings</summary>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "LOW") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "LOW") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # ============ CHECKOV DETAILED BREAKDOWN ============
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 📋 Checkov Detailed Findings ($CHECKOV_FAILED Failed Checks)" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
           if [ -f checkov-results.json ]; then
-            PASSED=$(cat checkov-results.json | jq '.results.passed_checks | length' 2>/dev/null || echo "0")
-            FAILED=$(cat checkov-results.json | jq '.results.failed_checks | length' 2>/dev/null || echo "0")
-            SKIPPED=$(cat checkov-results.json | jq '.results.skipped_checks | length' 2>/dev/null || echo "0")
-            echo "| Status | Count |" >> $GITHUB_STEP_SUMMARY
-            echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
-            echo "| ✅ Passed | $PASSED |" >> $GITHUB_STEP_SUMMARY
-            echo "| ❌ Failed | $FAILED |" >> $GITHUB_STEP_SUMMARY
-            echo "| ⏭️ Skipped | $SKIPPED |" >> $GITHUB_STEP_SUMMARY
+            # Group by category
+            echo "### 🔐 IAM & Permissions Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("IAM|286|287|288|289|290|355")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
-            # Show failed checks details
-            if [ "$FAILED" != "0" ]; then
-              echo "#### Failed Checks (Intentional Misconfigs)" >> $GITHUB_STEP_SUMMARY
-              cat checkov-results.json | jq -r '.results.failed_checks[:10][] | "- **\(.check_id)**: \(.check_name) (\(.file_path))"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-              echo "" >> $GITHUB_STEP_SUMMARY
-            fi
-          else
-            echo "No Checkov results file found" >> $GITHUB_STEP_SUMMARY
+            echo "### 🌐 Network & Security Group Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("security|24|25|382|260")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            echo "### 💾 Storage & Encryption Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("S3|encrypt|19|20|21")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            echo "### 🖥️ Compute & Instance Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("EC2|instance|79|88|135")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            echo "### ☸️ Kubernetes & Container Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("EKS|ECR|container")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            echo "### 📝 Logging & Monitoring Issues" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("log|trail|67|68")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
           fi
           
-          echo "### tfsec Findings" >> $GITHUB_STEP_SUMMARY
-          if [ -f tfsec-results.json ]; then
-            TFSEC_COUNT=$(cat tfsec-results.json | jq '.results | length' 2>/dev/null || echo "0")
-            echo "Found **$TFSEC_COUNT** issues" >> $GITHUB_STEP_SUMMARY
-            cat tfsec-results.json | jq -r '.results[:10][]? | "- **\(.severity)**: \(.rule_description) (\(.location.filename))"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          else
-            echo "No tfsec results file found" >> $GITHUB_STEP_SUMMARY
-          fi
-          echo "" >> $GITHUB_STEP_SUMMARY
-          
-          echo "### Trivy Findings" >> $GITHUB_STEP_SUMMARY
-          if [ -f trivy-terraform-results.json ]; then
-            MISCONFIGS=$(cat trivy-terraform-results.json | jq '[.Results[]?.Misconfigurations // [] | length] | add' 2>/dev/null || echo "0")
-            echo "Found **$MISCONFIGS** misconfigurations" >> $GITHUB_STEP_SUMMARY
-            cat trivy-terraform-results.json | jq -r '.Results[]?.Misconfigurations[:5][]? | "- **\(.Severity)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          else
-            echo "No Trivy results file found" >> $GITHUB_STEP_SUMMARY
-          fi
-          
-          echo "" >> $GITHUB_STEP_SUMMARY
+          # ============ ATTACK PATHS ============
           echo "---" >> $GITHUB_STEP_SUMMARY
-          echo "*Note: Failed checks are INTENTIONAL misconfigurations for this security demonstration project.*" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          cat >> $GITHUB_STEP_SUMMARY << 'ATTACK_PATHS'
+          ## ⚔️ Potential Attack Paths (Toxic Combinations)
+          
+          > **Why Wiz matters**: Traditional scanners show isolated findings. Wiz identifies how vulnerabilities **combine** to create attack paths.
+          
+          | Attack Path | Risk | Components |
+          |-------------|------|------------|
+          | **SSH → IMDS → IAM Escalation** | 🔴 Critical | SSH exposed (0.0.0.0/0) + IMDSv1 enabled + Overly permissive IAM |
+          | **Public S3 → Data Exfiltration** | 🔴 Critical | Public S3 bucket + Backup contains DB credentials |
+          | **EKS Public → Container Escape** | 🟠 High | Public EKS endpoint + Privileged pods + Host filesystem mount |
+          | **MongoDB Exposure → Data Breach** | 🔴 Critical | MongoDB port 27017 exposed + Outdated version (CVE-2021-20329) |
+          
+          ---
+          
+          ## 🛠️ Scanners Used
+          
+          | Tool | Purpose | Vendor |
+          |------|---------|--------|
+          | **Checkov** | IaC Policy-as-Code | Bridgecrew (Palo Alto) |
+          | **tfsec** | Terraform Security Scanner | Aqua Security |
+          | **Trivy** | Multi-purpose Vulnerability Scanner | Aqua Security |
+          
+          ---
+          
+          > ⚠️ **Disclaimer**: All security findings in this report are **INTENTIONAL misconfigurations** created for this AWS Security Lab demonstration project. These vulnerabilities should **NEVER** exist in production environments.
+          
+          ATTACK_PATHS
 

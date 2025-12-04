@@ -492,6 +492,13 @@ jobs:
             
             echo ""
             echo "✅ All manifests applied successfully!"
+            
+            # IMPORTANT: Restart pods to pick up new secret values (MongoDB IP)
+            echo ""
+            echo "Restarting deployment to pick up new secret values..."
+            kubectl rollout restart deployment/todo-app -n wiz-lab
+            kubectl rollout status deployment/todo-app -n wiz-lab --timeout=120s
+            echo "✅ Deployment restarted successfully!"
             return 0
           }
           

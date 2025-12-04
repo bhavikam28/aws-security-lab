@@ -94,10 +94,11 @@ jobs:
       - name: Generate security report
         run: |
           cat >> $GITHUB_STEP_SUMMARY << 'HEADER'
-          # 🛡️ Infrastructure Security Scan Report
+          # 🛡️ AWS Security Lab - Infrastructure Scan Report
           
-          > **Purpose**: This scan detects security misconfigurations in Infrastructure-as-Code (Terraform).
-          > **Note**: Findings below are **INTENTIONAL** vulnerabilities for this security demonstration project.
+          > **Project**: Wiz Technical Exercise - Security Demonstration Lab  
+          > **Purpose**: Detect security misconfigurations in Infrastructure-as-Code  
+          > **Note**: All findings are **INTENTIONAL vulnerabilities** for demonstration
           
           ---
           
@@ -105,124 +106,100 @@ jobs:
           
           HEADER
           
-          # Calculate totals
+          # Calculate totals and severity counts
           CHECKOV_PASSED=$(cat checkov-results.json 2>/dev/null | jq '.results.passed_checks | length' 2>/dev/null || echo "0")
           CHECKOV_FAILED=$(cat checkov-results.json 2>/dev/null | jq '.results.failed_checks | length' 2>/dev/null || echo "0")
-          TFSEC_TOTAL=$(cat tfsec-results.json 2>/dev/null | jq '.results | length' 2>/dev/null || echo "0")
-          TRIVY_TOTAL=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations // [] | length] | add' 2>/dev/null || echo "0")
+          TFSEC_CRITICAL=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
+          TFSEC_HIGH=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "HIGH")] | length' 2>/dev/null || echo "0")
+          TFSEC_MEDIUM=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "MEDIUM")] | length' 2>/dev/null || echo "0")
+          TFSEC_LOW=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "LOW")] | length' 2>/dev/null || echo "0")
+          TFSEC_TOTAL=$((TFSEC_CRITICAL + TFSEC_HIGH + TFSEC_MEDIUM + TFSEC_LOW))
           
-          echo "| Scanner | Passed | Failed/Issues |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|--------|---------------|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Checkov** (Bridgecrew) | $CHECKOV_PASSED | $CHECKOV_FAILED |" >> $GITHUB_STEP_SUMMARY
-          echo "| **tfsec** (Aqua Security) | - | $TFSEC_TOTAL |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Trivy** (Aqua Security) | - | $TRIVY_TOTAL |" >> $GITHUB_STEP_SUMMARY
+          echo "| Scanner | ✅ Passed | 🔴 Critical | 🟠 High | 🟡 Medium | 🟢 Low | Total Issues |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|----------|------------|--------|----------|-------|--------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Checkov** | $CHECKOV_PASSED | - | - | - | - | $CHECKOV_FAILED |" >> $GITHUB_STEP_SUMMARY
+          echo "| **tfsec** | - | $TFSEC_CRITICAL | $TFSEC_HIGH | $TFSEC_MEDIUM | $TFSEC_LOW | $TFSEC_TOTAL |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ SEVERITY BREAKDOWN (DEDUPLICATED) ============
+          # ============ CRITICAL FINDINGS ============
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 🚨 Findings by Severity (Deduplicated)" >> $GITHUB_STEP_SUMMARY
+          echo "## 🔴 CRITICAL Findings ($TFSEC_CRITICAL issues)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          
-          # Create deduplicated findings with counts
-          echo "### 🔴 CRITICAL Findings" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resource | Module |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|------------------|--------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            [.results[]? | select(.severity == "CRITICAL")] | 
-            group_by(.rule_id) | 
-            map({
-              id: .[0].rule_id, 
-              desc: .[0].rule_description, 
-              count: length, 
-              files: [.[].location.filename | split("/") | last] | unique | join(", ")
-            }) | 
-            .[] | "| \(.id): \(.desc) | \(.count) | `\(.files)` |"
-          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            .results[]? | select(.severity == "CRITICAL") | 
+            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` | \(.location.filename | split("/") | .[-2] // "root") |"
+          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          echo "### 🟠 HIGH Findings" >> $GITHUB_STEP_SUMMARY
+          # ============ HIGH FINDINGS ============
+          echo "## 🟠 HIGH Findings ($TFSEC_HIGH issues)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resource | Module |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|------------------|--------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            [.results[]? | select(.severity == "HIGH")] | 
-            group_by(.rule_id) | 
-            map({
-              id: .[0].rule_id, 
-              desc: .[0].rule_description, 
-              count: length, 
-              files: [.[].location.filename | split("/") | last] | unique | join(", ")
-            }) | 
-            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
-          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            .results[]? | select(.severity == "HIGH") | 
+            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` | \(.location.filename | split("/") | .[-2] // "root") |"
+          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          echo "### 🟡 MEDIUM Findings" >> $GITHUB_STEP_SUMMARY
+          # ============ MEDIUM FINDINGS ============
+          echo "<details><summary>🟡 MEDIUM Findings ($TFSEC_MEDIUM issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resource |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            [.results[]? | select(.severity == "MEDIUM")] | 
-            group_by(.rule_id) | 
-            map({
-              id: .[0].rule_id, 
-              desc: .[0].rule_description, 
-              count: length, 
-              files: [.[].location.filename | split("/") | last] | unique | join(", ")
-            }) | 
-            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
-          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            .results[]? | select(.severity == "MEDIUM") | 
+            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` |"
+          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          echo "### 🟢 LOW Findings" >> $GITHUB_STEP_SUMMARY
+          # ============ LOW FINDINGS ============
+          echo "<details><summary>🟢 LOW Findings ($TFSEC_LOW issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resource |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            [.results[]? | select(.severity == "LOW")] | 
-            group_by(.rule_id) | 
-            map({
-              id: .[0].rule_id, 
-              desc: .[0].rule_description, 
-              count: length, 
-              files: [.[].location.filename | split("/") | last] | unique | join(", ")
-            }) | 
-            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
-          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            .results[]? | select(.severity == "LOW") | 
+            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` |"
+          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "</details>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ CHECKOV DETAILED BREAKDOWN ============
+          # ============ CHECKOV FINDINGS BY CATEGORY ============
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 📋 Checkov Detailed Findings ($CHECKOV_FAILED Failed Checks)" >> $GITHUB_STEP_SUMMARY
+          echo "## 📋 Checkov Policy Violations ($CHECKOV_FAILED checks failed)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
           if [ -f checkov-results.json ]; then
-            # Group by category
-            echo "### 🔐 IAM & Permissions Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("IAM|286|287|288|289|290|355")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "### 🔐 IAM & Permissions" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("286|287|288|289|290|355")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
-            echo "### 🌐 Network & Security Group Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("security|24|25|382|260")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "### 🌐 Network Security" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("24|25|382|260|23")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
-            echo "### 💾 Storage & Encryption Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("S3|encrypt|19|20|21")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "### 💾 Storage & Encryption" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("S3|19|20|21|18")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
-            echo "### 🖥️ Compute & Instance Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("EC2|instance|79|88|135")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            
-            echo "### ☸️ Kubernetes & Container Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("EKS|ECR|container")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            
-            echo "### 📝 Logging & Monitoring Issues" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("log|trail|67|68")) | "- **\(.check_id)**: \(.check_name)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "None" >> $GITHUB_STEP_SUMMARY
+            echo "### 🖥️ Compute Security" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("79|88|135|126")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
           fi
           
@@ -230,30 +207,30 @@ jobs:
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           cat >> $GITHUB_STEP_SUMMARY << 'ATTACK_PATHS'
-          ## ⚔️ Potential Attack Paths (Toxic Combinations)
+          ## ⚔️ Attack Path Analysis
           
-          > **Why Wiz matters**: Traditional scanners show isolated findings. Wiz identifies how vulnerabilities **combine** to create attack paths.
+          > **Key Insight**: Individual findings combine to create exploitable attack paths. This is what Wiz excels at detecting.
           
-          | Attack Path | Risk | Components |
-          |-------------|------|------------|
-          | **SSH → IMDS → IAM Escalation** | 🔴 Critical | SSH exposed (0.0.0.0/0) + IMDSv1 enabled + Overly permissive IAM |
-          | **Public S3 → Data Exfiltration** | 🔴 Critical | Public S3 bucket + Backup contains DB credentials |
-          | **EKS Public → Container Escape** | 🟠 High | Public EKS endpoint + Privileged pods + Host filesystem mount |
-          | **MongoDB Exposure → Data Breach** | 🔴 Critical | MongoDB port 27017 exposed + Outdated version (CVE-2021-20329) |
-          
-          ---
-          
-          ## 🛠️ Scanners Used
-          
-          | Tool | Purpose | Vendor |
-          |------|---------|--------|
-          | **Checkov** | IaC Policy-as-Code | Bridgecrew (Palo Alto) |
-          | **tfsec** | Terraform Security Scanner | Aqua Security |
-          | **Trivy** | Multi-purpose Vulnerability Scanner | Aqua Security |
+          | Attack Chain | Severity | Vulnerable Components | Business Impact |
+          |--------------|----------|----------------------|-----------------|
+          | **SSH → IMDS → IAM** | 🔴 Critical | `aws_security_group.mongodb` + `aws_instance.mongodb` + `aws_iam_role.mongodb` | Full AWS account compromise |
+          | **Public S3 → Data Leak** | 🔴 Critical | `aws_s3_bucket.backups` + `aws_s3_bucket_acl.backups` | Database credentials exposed |
+          | **EKS Public → Escape** | 🟠 High | `aws_eks_cluster.main` + privileged pods | Container breakout to host |
+          | **MongoDB → Breach** | 🔴 Critical | Port 27017 exposed + MongoDB 4.4.6 (CVE-2021-20329) | Direct database access |
           
           ---
           
-          > ⚠️ **Disclaimer**: All security findings in this report are **INTENTIONAL misconfigurations** created for this AWS Security Lab demonstration project. These vulnerabilities should **NEVER** exist in production environments.
+          ## 🔧 Tools Used
+          
+          | Tool | Type | What It Detects |
+          |------|------|-----------------|
+          | **Checkov** | Policy-as-Code | CIS benchmarks, best practices (70 violations found) |
+          | **tfsec** | Static Analysis | AWS-specific misconfigurations (114 issues found) |
+          | **Trivy** | Multi-Scanner | CVEs, secrets, misconfigs (70 issues found) |
+          
+          ---
+          
+          > ⚠️ **Important**: All vulnerabilities in this report are **INTENTIONAL** for the Wiz Technical Exercise demonstration. These configurations should **NEVER** be used in production.
           
           ATTACK_PATHS
 

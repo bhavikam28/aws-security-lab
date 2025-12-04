@@ -106,100 +106,141 @@ jobs:
           
           HEADER
           
-          # Calculate totals and severity counts
+          # Calculate totals and severity counts for all scanners
           CHECKOV_PASSED=$(cat checkov-results.json 2>/dev/null | jq '.results.passed_checks | length' 2>/dev/null || echo "0")
           CHECKOV_FAILED=$(cat checkov-results.json 2>/dev/null | jq '.results.failed_checks | length' 2>/dev/null || echo "0")
+          
           TFSEC_CRITICAL=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
           TFSEC_HIGH=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "HIGH")] | length' 2>/dev/null || echo "0")
           TFSEC_MEDIUM=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "MEDIUM")] | length' 2>/dev/null || echo "0")
           TFSEC_LOW=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "LOW")] | length' 2>/dev/null || echo "0")
           TFSEC_TOTAL=$((TFSEC_CRITICAL + TFSEC_HIGH + TFSEC_MEDIUM + TFSEC_LOW))
           
-          echo "| Scanner | ✅ Passed | 🔴 Critical | 🟠 High | 🟡 Medium | 🟢 Low | Total Issues |" >> $GITHUB_STEP_SUMMARY
-          echo "|---------|----------|------------|--------|----------|-------|--------------|" >> $GITHUB_STEP_SUMMARY
+          TRIVY_CRITICAL=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations[]? | select(.Severity == "CRITICAL")] | length' 2>/dev/null || echo "0")
+          TRIVY_HIGH=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations[]? | select(.Severity == "HIGH")] | length' 2>/dev/null || echo "0")
+          TRIVY_MEDIUM=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations[]? | select(.Severity == "MEDIUM")] | length' 2>/dev/null || echo "0")
+          TRIVY_LOW=$(cat trivy-terraform-results.json 2>/dev/null | jq '[.Results[]?.Misconfigurations[]? | select(.Severity == "LOW")] | length' 2>/dev/null || echo "0")
+          TRIVY_TOTAL=$((TRIVY_CRITICAL + TRIVY_HIGH + TRIVY_MEDIUM + TRIVY_LOW))
+          
+          echo "| Scanner | ✅ Passed | 🔴 Critical | 🟠 High | 🟡 Medium | 🟢 Low | Total |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|----------|-------------|---------|----------|--------|-------|" >> $GITHUB_STEP_SUMMARY
           echo "| **Checkov** | $CHECKOV_PASSED | - | - | - | - | $CHECKOV_FAILED |" >> $GITHUB_STEP_SUMMARY
           echo "| **tfsec** | - | $TFSEC_CRITICAL | $TFSEC_HIGH | $TFSEC_MEDIUM | $TFSEC_LOW | $TFSEC_TOTAL |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Trivy** | - | $TRIVY_CRITICAL | $TRIVY_HIGH | $TRIVY_MEDIUM | $TRIVY_LOW | $TRIVY_TOTAL |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ CRITICAL FINDINGS ============
+          # ============ CRITICAL FINDINGS (GROUPED) ============
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 🔴 CRITICAL Findings ($TFSEC_CRITICAL issues)" >> $GITHUB_STEP_SUMMARY
+          UNIQUE_CRITICAL=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "CRITICAL")] | group_by(.rule_id) | length' 2>/dev/null || echo "0")
+          echo "## 🔴 CRITICAL Findings ($UNIQUE_CRITICAL unique issues)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| ID | Finding | Affected Resource | Module |" >> $GITHUB_STEP_SUMMARY
-          echo "|----|---------|------------------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|-------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            .results[]? | select(.severity == "CRITICAL") | 
-            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` | \(.location.filename | split("/") | .[-2] // "root") |"
-          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            [.results[]? | select(.severity == "CRITICAL")] | 
+            group_by(.rule_id) | 
+            map({id: .[0].rule_id, desc: .[0].rule_description, resources: [.[].resource] | unique | join(", ")}) |
+            .[] | "| `\(.id)` | \(.desc) | `\(.resources)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ HIGH FINDINGS ============
-          echo "## 🟠 HIGH Findings ($TFSEC_HIGH issues)" >> $GITHUB_STEP_SUMMARY
+          # ============ HIGH FINDINGS (GROUPED) ============
+          UNIQUE_HIGH=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "HIGH")] | group_by(.rule_id) | length' 2>/dev/null || echo "0")
+          echo "## 🟠 HIGH Findings ($UNIQUE_HIGH unique issues)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| ID | Finding | Affected Resource | Module |" >> $GITHUB_STEP_SUMMARY
-          echo "|----|---------|------------------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|-------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            .results[]? | select(.severity == "HIGH") | 
-            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` | \(.location.filename | split("/") | .[-2] // "root") |"
-          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            [.results[]? | select(.severity == "HIGH")] | 
+            group_by(.rule_id) | 
+            map({id: .[0].rule_id, desc: .[0].rule_description, resources: [.[].resource] | unique | join(", ")}) |
+            .[] | "| `\(.id)` | \(.desc) | `\(.resources)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ MEDIUM FINDINGS ============
-          echo "<details><summary>🟡 MEDIUM Findings ($TFSEC_MEDIUM issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
+          # ============ MEDIUM FINDINGS (GROUPED) ============
+          UNIQUE_MEDIUM=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "MEDIUM")] | group_by(.rule_id) | length' 2>/dev/null || echo "0")
+          echo "<details><summary>🟡 MEDIUM Findings ($UNIQUE_MEDIUM unique issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| ID | Finding | Affected Resource |" >> $GITHUB_STEP_SUMMARY
-          echo "|----|---------|------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|-------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            .results[]? | select(.severity == "MEDIUM") | 
-            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` |"
-          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            [.results[]? | select(.severity == "MEDIUM")] | 
+            group_by(.rule_id) | 
+            map({id: .[0].rule_id, desc: .[0].rule_description, resources: [.[].resource] | unique | join(", ")}) |
+            .[] | "| `\(.id)` | \(.desc) | `\(.resources)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "</details>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ LOW FINDINGS ============
-          echo "<details><summary>🟢 LOW Findings ($TFSEC_LOW issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
+          # ============ LOW FINDINGS (GROUPED) ============
+          UNIQUE_LOW=$(cat tfsec-results.json 2>/dev/null | jq '[.results[]? | select(.severity == "LOW")] | group_by(.rule_id) | length' 2>/dev/null || echo "0")
+          echo "<details><summary>🟢 LOW Findings ($UNIQUE_LOW unique issues) - Click to expand</summary>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| ID | Finding | Affected Resource |" >> $GITHUB_STEP_SUMMARY
-          echo "|----|---------|------------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| ID | Finding | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|----|---------|-------------------|" >> $GITHUB_STEP_SUMMARY
           cat tfsec-results.json 2>/dev/null | jq -r '
-            .results[]? | select(.severity == "LOW") | 
-            "| `\(.rule_id)` | \(.rule_description) | `\(.resource)` |"
-          ' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+            [.results[]? | select(.severity == "LOW")] | 
+            group_by(.rule_id) | 
+            map({id: .[0].rule_id, desc: .[0].rule_description, resources: [.[].resource] | unique | join(", ")}) |
+            .[] | "| `\(.id)` | \(.desc) | `\(.resources)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "</details>" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ CHECKOV FINDINGS BY CATEGORY ============
+          # ============ CHECKOV FINDINGS BY CATEGORY (GROUPED) ============
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 📋 Checkov Policy Violations ($CHECKOV_FAILED checks failed)" >> $GITHUB_STEP_SUMMARY
+          UNIQUE_CHECKOV=$(cat checkov-results.json 2>/dev/null | jq '[.results.failed_checks[]?] | group_by(.check_id) | length' 2>/dev/null || echo "0")
+          echo "## 📋 Checkov Policy Violations ($UNIQUE_CHECKOV unique checks)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
           if [ -f checkov-results.json ]; then
             echo "### 🔐 IAM & Permissions" >> $GITHUB_STEP_SUMMARY
-            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
-            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("286|287|288|289|290|355")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|-------------------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '
+              [.results.failed_checks[]? | select(.check_id | test("286|287|288|289|290|355"))] |
+              group_by(.check_id) |
+              map({id: .[0].check_id, name: .[0].check_name, resources: [.[].resource] | unique | join(", ")}) |
+              .[] | "| `\(.id)` | \(.name) | `\(.resources)` |"
+            ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
             echo "### 🌐 Network Security" >> $GITHUB_STEP_SUMMARY
-            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
-            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("24|25|382|260|23")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|-------------------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '
+              [.results.failed_checks[]? | select(.check_id | test("24|25|382|260|23|252"))] |
+              group_by(.check_id) |
+              map({id: .[0].check_id, name: .[0].check_name, resources: [.[].resource] | unique | join(", ")}) |
+              .[] | "| `\(.id)` | \(.name) | `\(.resources)` |"
+            ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
             echo "### 💾 Storage & Encryption" >> $GITHUB_STEP_SUMMARY
-            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
-            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("S3|19|20|21|18")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|-------------------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '
+              [.results.failed_checks[]? | select(.check_id | test("S3|19|20|21|18"))] |
+              group_by(.check_id) |
+              map({id: .[0].check_id, name: .[0].check_name, resources: [.[].resource] | unique | join(", ")}) |
+              .[] | "| `\(.id)` | \(.name) | `\(.resources)` |"
+            ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             
             echo "### 🖥️ Compute Security" >> $GITHUB_STEP_SUMMARY
-            echo "| Check ID | Policy Violation | Resource |" >> $GITHUB_STEP_SUMMARY
-            echo "|----------|-----------------|----------|" >> $GITHUB_STEP_SUMMARY
-            cat checkov-results.json | jq -r '.results.failed_checks[]? | select(.check_id | test("79|88|135|126")) | "| `\(.check_id)` | \(.check_name) | `\(.resource)` |"' | sort -u >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
+            echo "| Check ID | Policy Violation | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+            echo "|----------|-----------------|-------------------|" >> $GITHUB_STEP_SUMMARY
+            cat checkov-results.json | jq -r '
+              [.results.failed_checks[]? | select(.check_id | test("79|88|135|126"))] |
+              group_by(.check_id) |
+              map({id: .[0].check_id, name: .[0].check_name, resources: [.[].resource] | unique | join(", ")}) |
+              .[] | "| `\(.id)` | \(.name) | `\(.resources)` |"
+            ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "| - | None | - |" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
           fi
           

@@ -51,6 +51,12 @@ jobs:
           framework: terraform
           output_format: json
           output_file_path: checkov-results.json
+          # IMPORTANT: soft_fail=true because we have INTENTIONAL misconfigs for demo
+          # In production, this would be false to block deployments with security issues
+          soft_fail: true
+          # Compact output for cleaner logs
+          compact: true
+          quiet: true
 
       - name: Run tfsec
         uses: aquasecurity/tfsec-action@v1.0.0
@@ -66,6 +72,8 @@ jobs:
           scan-ref: 'terraform/'
           format: 'json'
           output: 'trivy-terraform-results.json'
+          # Don't fail on findings - we have INTENTIONAL misconfigs for demo
+          exit-code: '0'
 
       # WIZ INTEGRATION POINT:
       # If Wiz API access were available, we would add:

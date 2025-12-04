@@ -35,11 +35,11 @@ resource "aws_cloudtrail" "main" {
   name           = "${var.project_name}-cloudtrail"
   s3_bucket_name = aws_s3_bucket.cloudtrail.id
 
-  # Enable logging for all regions
-  is_multi_region_trail = true
+  # COST SAVING: Single region only (was multi-region = expensive!)
+  is_multi_region_trail = false
 
-  # Enable all event types
-  include_global_service_events = true
+  # COST SAVING: Disable global service events
+  include_global_service_events = false
 
   # INTENTIONAL: Log file validation disabled
   # Should enable to detect tampering
@@ -48,17 +48,18 @@ resource "aws_cloudtrail" "main" {
   # INTENTIONAL: No KMS encryption
   # kms_key_id = aws_kms_key.cloudtrail.arn
 
-  # Enable data events for S3
-  event_selector {
-    read_write_type                  = "All"
-    include_management_events        = true
-    exclude_management_event_sources = []
-
-    data_resource {
-      type   = "AWS::S3::Object"
-      values = ["${aws_s3_bucket.cloudtrail.arn}/*"]
-    }
-  }
+  # COST SAVING: Disable data events (was logging EVERY S3 operation!)
+  # Data events are VERY expensive - can cost $10-20/day
+  # event_selector {
+  #   read_write_type                  = "All"
+  #   include_management_events        = true
+  #   exclude_management_event_sources = []
+  #
+  #   data_resource {
+  #     type   = "AWS::S3::Object"
+  #     values = ["${aws_s3_bucket.cloudtrail.arn}/*"]
+  #   }
+  # }
 
   # INTENTIONAL: No CloudWatch Logs integration
   # Should forward logs to CloudWatch for real-time monitoring
@@ -120,16 +121,18 @@ data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
 # AWS Config - Compliance Monitoring
+# COST SAVING: Disabled entirely to save $0.65/day
+# For demo purposes, we can show Config rules without the recorder running
 # INTENTIONAL: Long evaluation periods, no automated remediation
-resource "aws_config_configuration_recorder" "main" {
-  name     = "${var.project_name}-config-recorder"
-  role_arn = aws_iam_role.config.arn
-
-  recording_group {
-    all_supported                 = true
-    include_global_resource_types = true
-  }
-}
+# resource "aws_config_configuration_recorder" "main" {
+#   name     = "${var.project_name}-config-recorder"
+#   role_arn = aws_iam_role.config.arn
+#
+#   recording_group {
+#     all_supported                 = true
+#     include_global_resource_types = true
+#   }
+# }
 
 # S3 Bucket for Config
 resource "aws_s3_bucket" "config" {
@@ -178,23 +181,25 @@ resource "aws_s3_bucket_policy" "config" {
 }
 
 # Config Delivery Channel
-resource "aws_config_delivery_channel" "main" {
-  name           = "${var.project_name}-config-delivery"
-  s3_bucket_name = aws_s3_bucket.config.id
-  s3_key_prefix  = "config"
-
-  # INTENTIONAL: No SNS topic for notifications
-  # sns_topic_arn = aws_sns_topic.config.arn
-
-  depends_on = [aws_s3_bucket_policy.config]
-}
+# COST SAVING: Disabled with recorder
+# resource "aws_config_delivery_channel" "main" {
+#   name           = "${var.project_name}-config-delivery"
+#   s3_bucket_name = aws_s3_bucket.config.id
+#   s3_key_prefix  = "config"
+#
+#   # INTENTIONAL: No SNS topic for notifications
+#   # sns_topic_arn = aws_sns_topic.config.arn
+#
+#   depends_on = [aws_s3_bucket_policy.config]
+# }
 
 # Start Config Recorder
-resource "aws_config_configuration_recorder_status" "main" {
-  name       = aws_config_configuration_recorder.main.name
-  is_enabled = true
-  depends_on = [aws_config_delivery_channel.main]
-}
+# COST SAVING: Disabled with recorder
+# resource "aws_config_configuration_recorder_status" "main" {
+#   name       = aws_config_configuration_recorder.main.name
+#   is_enabled = true
+#   depends_on = [aws_config_delivery_channel.main]
+# }
 
 # Config Rules - Detective Controls
 # These rules will detect the misconfigurations we've created
@@ -208,7 +213,8 @@ resource "aws_config_config_rule" "restricted_ssh" {
     source_identifier = "INCOMING_SSH_DISABLED"
   }
 
-  depends_on = [aws_config_configuration_recorder_status.main]
+  # COST SAVING: Config recorder disabled, so rules won't work but that's OK for cost savings
+  # depends_on = [aws_config_configuration_recorder_status.main]
 
   # INTENTIONAL: Long evaluation period
   # MaximumExecutionFrequency = "TwentyFour_Hours" # Should be "One_Hour"
@@ -223,7 +229,8 @@ resource "aws_config_config_rule" "s3_public_read" {
     source_identifier = "S3_BUCKET_PUBLIC_READ_PROHIBITED"
   }
 
-  depends_on = [aws_config_configuration_recorder_status.main]
+  # COST SAVING: Config recorder disabled, so rules won't work but that's OK for cost savings
+  # depends_on = [aws_config_configuration_recorder_status.main]
 }
 
 # Rule 3: Detect IAM policies with full access
@@ -235,7 +242,8 @@ resource "aws_config_config_rule" "iam_no_full_access" {
     source_identifier = "IAM_USER_NO_POLICIES_CHECK"
   }
 
-  depends_on = [aws_config_configuration_recorder_status.main]
+  # COST SAVING: Config recorder disabled, so rules won't work but that's OK for cost savings
+  # depends_on = [aws_config_configuration_recorder_status.main]
 }
 
 # Rule 4: Detect EC2 IMDSv1
@@ -247,7 +255,8 @@ resource "aws_config_config_rule" "ec2_imdsv2" {
     source_identifier = "EC2_IMDSV2_CHECK"
   }
 
-  depends_on = [aws_config_configuration_recorder_status.main]
+  # COST SAVING: Config recorder disabled, so rules won't work but that's OK for cost savings
+  # depends_on = [aws_config_configuration_recorder_status.main]
 }
 
 # IAM Role for Config

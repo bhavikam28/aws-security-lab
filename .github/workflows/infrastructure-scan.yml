@@ -118,54 +118,79 @@ jobs:
           echo "| **Trivy** (Aqua Security) | - | $TRIVY_TOTAL |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # ============ SEVERITY BREAKDOWN ============
+          # ============ SEVERITY BREAKDOWN (DEDUPLICATED) ============
           echo "---" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "## 🚨 Findings by Severity" >> $GITHUB_STEP_SUMMARY
+          echo "## 🚨 Findings by Severity (Deduplicated)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # CRITICAL
-          echo "### 🔴 CRITICAL" >> $GITHUB_STEP_SUMMARY
+          # Create deduplicated findings with counts
+          echo "### 🔴 CRITICAL Findings" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "<details><summary>Click to expand CRITICAL findings</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "CRITICAL") | "| \(.rule_id) | \(.rule_description) | `\(.location.filename | split("/") | last)` |"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "CRITICAL") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          
-          # HIGH
-          echo "### 🟠 HIGH" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "<details><summary>Click to expand HIGH findings</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "HIGH") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "HIGH") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '
+            [.results[]? | select(.severity == "CRITICAL")] | 
+            group_by(.rule_id) | 
+            map({
+              id: .[0].rule_id, 
+              desc: .[0].rule_description, 
+              count: length, 
+              files: [.[].location.filename | split("/") | last] | unique | join(", ")
+            }) | 
+            .[] | "| \(.id): \(.desc) | \(.count) | `\(.files)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # MEDIUM
-          echo "### 🟡 MEDIUM" >> $GITHUB_STEP_SUMMARY
+          echo "### 🟠 HIGH Findings" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "<details><summary>Click to expand MEDIUM findings</summary>" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "MEDIUM") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "MEDIUM") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '
+            [.results[]? | select(.severity == "HIGH")] | 
+            group_by(.rule_id) | 
+            map({
+              id: .[0].rule_id, 
+              desc: .[0].rule_description, 
+              count: length, 
+              files: [.[].location.filename | split("/") | last] | unique | join(", ")
+            }) | 
+            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
-          # LOW
-          echo "### 🟢 LOW" >> $GITHUB_STEP_SUMMARY
+          echo "### 🟡 MEDIUM Findings" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "<details><summary>Click to expand LOW findings</summary>" >> $GITHUB_STEP_SUMMARY
+          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '
+            [.results[]? | select(.severity == "MEDIUM")] | 
+            group_by(.rule_id) | 
+            map({
+              id: .[0].rule_id, 
+              desc: .[0].rule_description, 
+              count: length, 
+              files: [.[].location.filename | split("/") | last] | unique | join(", ")
+            }) | 
+            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
-          cat tfsec-results.json 2>/dev/null | jq -r '.results[]? | select(.severity == "LOW") | "- **\(.rule_id)**: \(.rule_description)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
-          cat trivy-terraform-results.json 2>/dev/null | jq -r '.Results[]?.Misconfigurations[]? | select(.Severity == "LOW") | "- **\(.ID)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          
+          echo "### 🟢 LOW Findings" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "</details>" >> $GITHUB_STEP_SUMMARY
+          echo "| Finding | Count | Affected Resources |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|-------|-------------------|" >> $GITHUB_STEP_SUMMARY
+          cat tfsec-results.json 2>/dev/null | jq -r '
+            [.results[]? | select(.severity == "LOW")] | 
+            group_by(.rule_id) | 
+            map({
+              id: .[0].rule_id, 
+              desc: .[0].rule_description, 
+              count: length, 
+              files: [.[].location.filename | split("/") | last] | unique | join(", ")
+            }) | 
+            .[] | "| \(.desc) | \(.count) | `\(.files)` |"
+          ' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
           echo "" >> $GITHUB_STEP_SUMMARY
           
           # ============ CHECKOV DETAILED BREAKDOWN ============

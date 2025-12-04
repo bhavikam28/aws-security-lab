@@ -279,25 +279,10 @@ resource "aws_security_group" "node_group" {
 }
 
 # OIDC Provider for IRSA (IAM Roles for Service Accounts)
-# EKS creates the OIDC issuer URL, but the IAM OIDC Provider resource must be created separately
-# This enables IRSA (IAM Roles for Service Accounts) for pods
-resource "aws_iam_openid_connect_provider" "cluster" {
+# The OIDC provider already exists in AWS (created previously)
+# Using data source to reference it instead of managing it as a resource
+data "aws_iam_openid_connect_provider" "cluster" {
   url = aws_eks_cluster.main.identity[0].oidc[0].issuer
-
-  client_id_list = ["sts.amazonaws.com"]
-
-  thumbprint_list = [
-    "9e99a48a9960b14926bb7f3b02e22da2b0ab7280", # AWS Root CA thumbprint
-  ]
-
-  tags = merge(
-    var.tags,
-    {
-      Name = "${var.cluster_name}-oidc-provider"
-    }
-  )
-
-  depends_on = [aws_eks_cluster.main]
 }
 
 # VPC Data Source (to get CIDR block for security group rules)

@@ -265,38 +265,16 @@ jobs:
           echo ""
           echo "⚠️  Review the plan above before applying"
 
-      - name: Import OIDC Provider if not in state
+      - name: Remove OIDC Provider resource from state (now using data source)
         working-directory: terraform/environments/lab
         run: |
-          # Get the EKS cluster OIDC issuer URL
-          CLUSTER_NAME="aws-security-lab-cluster"
-          OIDC_URL=$(aws eks describe-cluster --name $CLUSTER_NAME --query "cluster.identity.oidc.issuer" --output text 2>/dev/null || echo "")
-          
-          if [ -n "$OIDC_URL" ]; then
-            # Extract OIDC ID from URL
-            OIDC_ID=$(echo $OIDC_URL | sed 's|https://||' | sed 's|/|%2F|g')
-            AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-            OIDC_ARN="arn:aws:iam::${AWS_ACCOUNT_ID}:oidc-provider/${OIDC_ID}"
-            
-            # Check if OIDC provider exists in AWS
-            if aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$OIDC_ARN" >/dev/null 2>&1; then
-              echo "✓ OIDC provider exists in AWS: $OIDC_ARN"
-              
-              # Check if it's already in Terraform state
-              if ! terraform state show module.eks.aws_iam_openid_connect_provider.cluster >/dev/null 2>&1; then
-                echo "→ Importing OIDC provider into Terraform state..."
-                terraform import module.eks.aws_iam_openid_connect_provider.cluster "$OIDC_ARN" || {
-                  echo "⚠️ Import failed, but continuing - may already be managed"
-                }
-              else
-                echo "✓ OIDC provider already in Terraform state"
-              fi
-            else
-              echo "→ OIDC provider doesn't exist in AWS yet, Terraform will create it"
-            fi
-          else
-            echo "→ Could not get EKS cluster OIDC URL, skipping import"
-          fi
+          # We changed from resource to data source, so remove any existing resource from state
+          # This is safe because the OIDC provider will continue to exist in AWS
+          terraform state rm module.eks.aws_iam_openid_connect_provider.cluster 2>/dev/null && {
+            echo "✓ Removed OIDC provider resource from state (now using data source)"
+          } || {
+            echo "✓ OIDC provider not in state as resource (already using data source or never managed)"
+          }
 
       - name: Regenerate Terraform Plan
         working-directory: terraform/environments/lab

@@ -72,8 +72,9 @@ systemctl enable mongod
 sleep 10
 
 # Create admin user
+# NOTE: MongoDB 4.4 uses 'mongo' shell, not 'mongosh' (which is for 5.0+)
 echo "Creating MongoDB admin user..."
-mongosh --eval "
+mongo --eval "
 db = db.getSiblingDB('admin');
 db.createUser({
   user: '${mongodb_admin_user}',
@@ -84,7 +85,7 @@ db.createUser({
 
 # Create application database and user
 echo "Creating application database..."
-mongosh -u ${mongodb_admin_user} -p ${mongodb_admin_pass} --authenticationDatabase admin --eval "
+mongo -u ${mongodb_admin_user} -p ${mongodb_admin_pass} --authenticationDatabase admin --eval "
 db = db.getSiblingDB('${mongodb_database}');
 db.createUser({
   user: 'appuser',

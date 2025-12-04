@@ -14,7 +14,7 @@ This module creates an Amazon ECR repository for container images.
 module "ecr" {
   source = "../../modules/ecr"
 
-  repository_name = "wiz-todo-app"
+  repository_name = "todo-app"
 
   tags = {
     Environment = "lab"

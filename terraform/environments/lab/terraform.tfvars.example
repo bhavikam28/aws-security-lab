@@ -33,7 +33,7 @@ eks_node_max_size      = 4
 eks_node_desired_size  = 2
 
 # ECR Configuration
-ecr_repository_name = "wiz-todo-app"
+ecr_repository_name = "todo-app"
 
 # Tags
 tags = {

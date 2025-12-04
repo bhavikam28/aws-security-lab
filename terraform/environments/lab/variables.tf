@@ -115,7 +115,7 @@ variable "eks_node_desired_size" {
 variable "ecr_repository_name" {
   description = "Name of the ECR repository"
   type        = string
-  default     = "wiz-todo-app"
+  default     = "todo-app"
 }
 
 variable "github_actions_role_arn" {

@@ -16,8 +16,13 @@ func index(c *gin.Context) {
 func health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "healthy",
-		"service": "wiz-todo-app",
+		"service": "security-lab-app",
 	})
+}
+
+// Security Dashboard
+func dashboard(c *gin.Context) {
+	c.HTML(http.StatusOK, "dashboard.html", nil)
 }
 
 // Exercise file endpoint (verification)
@@ -45,9 +50,11 @@ func main() {
 	router.LoadHTMLGlob("assets/*.html")
 	router.Static("/assets", "./assets")
 
-	// Health and wizexercise endpoints
+	// Health and utility endpoints
 	router.GET("/health", health)
 	router.GET("/wizexercise", wizexercise)
+	router.GET("/dashboard", dashboard)
+	router.GET("/security", dashboard)
 
 	// Application routes
 	router.GET("/", index)

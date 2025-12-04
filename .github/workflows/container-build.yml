@@ -6,12 +6,14 @@ on:
       - main
     paths:
       - 'application/**'
+      - 'kubernetes/**'
       - '.github/workflows/container-build.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'application/**'
+      - 'kubernetes/**'
   workflow_dispatch:
 
 env:

@@ -47,17 +47,20 @@ resource "aws_eks_cluster" "main" {
   #   resources = ["secrets"]
   # }
 
-  # Enable all control plane logging
+  # COST SAVING: Disable expensive logging (was costing $25-28/day!)
+  # Only enable essential logs for cost savings
+  # Original (expensive): api, audit, authenticator, controllerManager, scheduler
   enabled_cluster_log_types = [
-    "api",
-    "audit",
-    "authenticator",
-    "controllerManager",
-    "scheduler"
+    # "api",           # DISABLED - Very verbose, expensive
+    # "audit",         # DISABLED - Most expensive log type
+    # "authenticator", # DISABLED - Can be verbose
+    # "controllerManager", # DISABLED
+    # "scheduler"       # DISABLED
   ]
 
   # INTENTIONAL: Log retention only 7 days (should be 90+ days)
   # No KMS encryption for logs
+  # NOTE: With logging disabled, retention doesn't matter for cost
   depends_on = [
     aws_cloudwatch_log_group.cluster,
     aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy,
@@ -247,6 +250,18 @@ resource "aws_security_group" "node_group" {
     security_groups = [aws_eks_cluster.main.vpc_config[0].cluster_security_group_id]
   }
 
+  # Allow ALB traffic to pods (port 8080)
+  # INTENTIONAL: Allows traffic from ALB security groups
+  # ALB Controller creates security groups dynamically, so we allow from VPC CIDR
+  # Production should use specific security group rules or network policies
+  ingress {
+    description = "Allow ALB traffic to application pods"
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    cidr_blocks = [data.aws_vpc.main.cidr_block]  # Allow from entire VPC (includes ALB)
+  }
+
   egress {
     description = "All outbound traffic"
     from_port   = 0
@@ -264,10 +279,30 @@ resource "aws_security_group" "node_group" {
 }
 
 # OIDC Provider for IRSA (IAM Roles for Service Accounts)
-# Note: EKS automatically creates this, so we use a data source to reference it
-# instead of managing it as a resource to avoid delete permission issues
-data "aws_iam_openid_connect_provider" "cluster" {
+# EKS creates the OIDC issuer URL, but the IAM OIDC Provider resource must be created separately
+# This enables IRSA (IAM Roles for Service Accounts) for pods
+resource "aws_iam_openid_connect_provider" "cluster" {
   url = aws_eks_cluster.main.identity[0].oidc[0].issuer
+
+  client_id_list = ["sts.amazonaws.com"]
+
+  thumbprint_list = [
+    "9e99a48a9960b14926bb7f3b02e22da2b0ab7280", # AWS Root CA thumbprint
+  ]
+
+  tags = merge(
+    var.tags,
+    {
+      Name = "${var.cluster_name}-oidc-provider"
+    }
+  )
+
+  depends_on = [aws_eks_cluster.main]
+}
+
+# VPC Data Source (to get CIDR block for security group rules)
+data "aws_vpc" "main" {
+  id = var.vpc_id
 }
 
 # Security Group for EKS Cluster

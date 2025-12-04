@@ -54,9 +54,6 @@ jobs:
           # IMPORTANT: soft_fail=true because we have INTENTIONAL misconfigs for demo
           # In production, this would be false to block deployments with security issues
           soft_fail: true
-          # Compact output for cleaner logs
-          compact: true
-          quiet: true
 
       - name: Run tfsec
         uses: aquasecurity/tfsec-action@v1.0.0
@@ -93,9 +90,41 @@ jobs:
 
       - name: Generate security report
         run: |
-          echo "## Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "## 🔒 Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
           echo "### Checkov Findings" >> $GITHUB_STEP_SUMMARY
-          cat checkov-results.json | jq -r '.summary' >> $GITHUB_STEP_SUMMARY || echo "No Checkov results"
+          if [ -f checkov-results.json ]; then
+            PASSED=$(cat checkov-results.json | jq '.results.passed_checks | length' 2>/dev/null || echo "0")
+            FAILED=$(cat checkov-results.json | jq '.results.failed_checks | length' 2>/dev/null || echo "0")
+            SKIPPED=$(cat checkov-results.json | jq '.results.skipped_checks | length' 2>/dev/null || echo "0")
+            echo "| Status | Count |" >> $GITHUB_STEP_SUMMARY
+            echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY
+            echo "| ✅ Passed | $PASSED |" >> $GITHUB_STEP_SUMMARY
+            echo "| ❌ Failed | $FAILED |" >> $GITHUB_STEP_SUMMARY
+            echo "| ⏭️ Skipped | $SKIPPED |" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            
+            # Show failed checks details
+            if [ "$FAILED" != "0" ]; then
+              echo "#### Failed Checks (Intentional Misconfigs)" >> $GITHUB_STEP_SUMMARY
+              cat checkov-results.json | jq -r '.results.failed_checks[:10][] | "- **\(.check_id)**: \(.check_name) (\(.file_path))"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+              echo "" >> $GITHUB_STEP_SUMMARY
+            fi
+          else
+            echo "No Checkov results file found" >> $GITHUB_STEP_SUMMARY
+          fi
+          
           echo "### Trivy Findings" >> $GITHUB_STEP_SUMMARY
-          cat trivy-terraform-results.json | jq -r '.Results[].Misconfigurations[] | "\(.Type): \(.Title)"' >> $GITHUB_STEP_SUMMARY || echo "No Trivy results"
+          if [ -f trivy-terraform-results.json ]; then
+            MISCONFIGS=$(cat trivy-terraform-results.json | jq '[.Results[]?.Misconfigurations // [] | length] | add' 2>/dev/null || echo "0")
+            echo "Found **$MISCONFIGS** misconfigurations" >> $GITHUB_STEP_SUMMARY
+            cat trivy-terraform-results.json | jq -r '.Results[]?.Misconfigurations[:5][]? | "- **\(.Severity)**: \(.Title)"' >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          else
+            echo "No Trivy results file found" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "---" >> $GITHUB_STEP_SUMMARY
+          echo "*Note: Failed checks are INTENTIONAL misconfigurations for this security demonstration project.*" >> $GITHUB_STEP_SUMMARY
 

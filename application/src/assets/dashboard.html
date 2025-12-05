@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Security Command Center | AWS Security Lab</title>
+    <title>Cloud Security Lab | Learn • Scan • Explore</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -13,16 +14,15 @@
         }
 
         :root {
-            --bg-primary: #f8fafc;
+            --bg-primary: #fafbfc;
             --bg-secondary: #ffffff;
-            --bg-card: #ffffff;
+            --bg-tertiary: #f1f5f9;
             --border-color: #e2e8f0;
             --text-primary: #0f172a;
-            --text-secondary: #64748b;
+            --text-secondary: #475569;
             --text-muted: #94a3b8;
-            --accent-primary: #6366f1;
-            --accent-secondary: #8b5cf6;
-            --accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%);
+            --accent: #6366f1;
+            --accent-light: #eef2ff;
             --critical: #dc2626;
             --critical-bg: #fef2f2;
             --high: #ea580c;
@@ -31,11 +31,9 @@
             --medium-bg: #fefce8;
             --low: #16a34a;
             --low-bg: #f0fdf4;
-            --info: #0891b2;
-            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-            --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+            --code-bg: #1e293b;
+            --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
         }
 
         body {
@@ -43,550 +41,476 @@
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
-            line-height: 1.6;
         }
 
-        /* Premium Header */
+        /* Header */
         .header {
             background: var(--bg-secondary);
             border-bottom: 1px solid var(--border-color);
-            padding: 16px 40px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            padding: 0 40px;
             position: sticky;
             top: 0;
             z-index: 100;
-            box-shadow: var(--shadow-sm);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 70px;
         }
 
         .logo {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
         }
 
         .logo-icon {
-            width: 44px;
-            height: 44px;
-            background: var(--accent-gradient);
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
             border-radius: 12px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 22px;
-            box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+            font-size: 20px;
         }
 
         .logo-text {
-            font-size: 22px;
-            font-weight: 700;
-            color: var(--text-primary);
-        }
-
-        .logo-subtitle {
-            font-size: 12px;
-            color: var(--text-secondary);
-            font-weight: 500;
-        }
-
-        .header-stats {
-            display: flex;
-            gap: 12px;
-        }
-
-        .stat-pill {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 10px 18px;
-            background: var(--bg-primary);
-            border-radius: 50px;
-            border: 1px solid var(--border-color);
-            font-weight: 600;
-            font-size: 13px;
-            transition: all 0.2s ease;
-        }
-
-        .stat-pill:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-md);
-        }
-
-        .stat-pill.critical { border-color: var(--critical); background: var(--critical-bg); color: var(--critical); }
-        .stat-pill.high { border-color: var(--high); background: var(--high-bg); color: var(--high); }
-        .stat-pill.medium { border-color: var(--medium); background: var(--medium-bg); color: var(--medium); }
-        .stat-pill.low { border-color: var(--low); background: var(--low-bg); color: var(--low); }
-
-        /* Main Layout */
-        .main-container {
-            display: grid;
-            grid-template-columns: 1fr 420px;
-            gap: 28px;
-            padding: 28px 40px;
-            max-width: 1600px;
-            margin: 0 auto;
-        }
-
-        /* Premium Cards */
-        .card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 20px;
-            overflow: hidden;
-            box-shadow: var(--shadow-md);
-            transition: all 0.3s ease;
-        }
-
-        .card:hover {
-            box-shadow: var(--shadow-xl);
-        }
-
-        .card-header {
-            padding: 24px 28px;
-            border-bottom: 1px solid var(--border-color);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: linear-gradient(180deg, #fafbfc 0%, #ffffff 100%);
-        }
-
-        .card-title {
-            font-size: 18px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            color: var(--text-primary);
-        }
-
-        .card-title-icon {
-            width: 36px;
-            height: 36px;
-            background: var(--accent-gradient);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-        }
-
-        .card-badge {
-            font-size: 11px;
-            font-weight: 600;
-            padding: 6px 12px;
-            background: var(--accent-gradient);
-            color: white;
-            border-radius: 50px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .card-body {
-            padding: 28px;
-        }
-
-        /* Attack Path Visualization - Premium */
-        .attack-path-container {
-            position: relative;
-            padding: 20px;
-        }
-
-        .attack-graph {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0;
-        }
-
-        .attack-node {
-            position: relative;
-            width: 320px;
-            padding: 20px 24px;
-            background: var(--bg-secondary);
-            border: 2px solid var(--border-color);
-            border-radius: 16px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            box-shadow: var(--shadow-sm);
-        }
-
-        .attack-node:hover {
-            transform: translateY(-4px) scale(1.02);
-            box-shadow: var(--shadow-xl);
-        }
-
-        .attack-node.critical { 
-            border-left: 5px solid var(--critical); 
-            background: linear-gradient(90deg, var(--critical-bg) 0%, var(--bg-secondary) 100%);
-        }
-        .attack-node.high { 
-            border-left: 5px solid var(--high); 
-            background: linear-gradient(90deg, var(--high-bg) 0%, var(--bg-secondary) 100%);
-        }
-        .attack-node.medium { 
-            border-left: 5px solid var(--medium); 
-            background: linear-gradient(90deg, var(--medium-bg) 0%, var(--bg-secondary) 100%);
-        }
-
-        .node-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-
-        .node-icon {
-            width: 40px;
-            height: 40px;
-            background: var(--bg-primary);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             font-size: 20px;
-            border: 1px solid var(--border-color);
-        }
-
-        .severity-badge {
-            font-size: 10px;
             font-weight: 700;
-            padding: 5px 10px;
-            border-radius: 6px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
         }
 
-        .severity-badge.critical { background: var(--critical); color: white; }
-        .severity-badge.high { background: var(--high); color: white; }
-        .severity-badge.medium { background: var(--medium); color: white; }
-        .severity-badge.low { background: var(--low); color: white; }
-
-        .node-title {
-            font-size: 15px;
-            font-weight: 700;
-            color: var(--text-primary);
-            margin-bottom: 4px;
-        }
-
-        .node-desc {
-            font-size: 13px;
-            color: var(--text-secondary);
-        }
-
-        .path-connector {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            height: 50px;
-            position: relative;
-        }
-
-        .connector-line {
-            width: 3px;
-            height: 30px;
-            background: var(--accent-gradient);
-            border-radius: 2px;
-        }
-
-        .connector-arrow {
-            width: 0;
-            height: 0;
-            border-left: 10px solid transparent;
-            border-right: 10px solid transparent;
-            border-top: 12px solid var(--accent-secondary);
-        }
-
-        .path-branch {
-            display: flex;
-            gap: 24px;
-            position: relative;
-            margin-top: 10px;
-        }
-
-        .branch-connector {
-            position: absolute;
-            top: -30px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 70%;
-            height: 3px;
-            background: var(--accent-gradient);
-            border-radius: 2px;
-        }
-
-        .impact-card {
-            margin-top: 30px;
-            padding: 24px 32px;
-            background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
-            border: 2px solid var(--critical);
-            border-radius: 16px;
-            text-align: center;
-            box-shadow: 0 4px 20px rgba(220, 38, 38, 0.15);
-        }
-
-        .impact-icon {
-            font-size: 40px;
-            margin-bottom: 8px;
-        }
-
-        .impact-title {
-            font-size: 12px;
-            color: var(--text-secondary);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 4px;
-        }
-
-        .impact-value {
-            font-size: 20px;
-            font-weight: 800;
-            color: var(--critical);
-        }
-
-        /* Right Panel */
-        .right-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-
-        /* Risk Score Card - Premium */
-        .risk-card {
-            background: var(--accent-gradient);
-            border-radius: 20px;
-            padding: 28px;
-            color: white;
-            box-shadow: 0 10px 40px rgba(99, 102, 241, 0.3);
-        }
-
-        .risk-header {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .risk-circle {
-            width: 100px;
-            height: 100px;
-            border-radius: 50%;
-            background: rgba(255,255,255,0.2);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-        }
-
-        .risk-circle::before {
-            content: '';
-            position: absolute;
-            width: 90px;
-            height: 90px;
-            border-radius: 50%;
-            border: 6px solid rgba(255,255,255,0.3);
-            border-top-color: white;
-            transform: rotate(-45deg);
-        }
-
-        .risk-score {
-            font-size: 36px;
-            font-weight: 800;
-        }
-
-        .risk-details h3 {
-            font-size: 14px;
-            font-weight: 500;
-            opacity: 0.9;
-            margin-bottom: 4px;
-        }
-
-        .risk-details h2 {
-            font-size: 24px;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-
-        .risk-details p {
-            font-size: 13px;
-            opacity: 0.85;
-        }
-
-        /* Vulnerability Stats */
-        .vuln-stats {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-            margin-bottom: 20px;
-        }
-
-        .vuln-stat {
-            text-align: center;
-            padding: 18px 12px;
-            background: var(--bg-primary);
-            border-radius: 14px;
-            border: 1px solid var(--border-color);
-            transition: all 0.2s ease;
-        }
-
-        .vuln-stat:hover {
-            transform: translateY(-3px);
-            box-shadow: var(--shadow-md);
-        }
-
-        .vuln-stat-value {
-            font-size: 32px;
-            font-weight: 800;
-        }
-
-        .vuln-stat-value.critical { color: var(--critical); }
-        .vuln-stat-value.high { color: var(--high); }
-        .vuln-stat-value.medium { color: var(--medium); }
-        .vuln-stat-value.low { color: var(--low); }
-
-        .vuln-stat-label {
-            font-size: 11px;
-            color: var(--text-secondary);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 4px;
-        }
-
-        /* Tabs */
-        .tabs {
+        /* Navigation Tabs */
+        .nav-tabs {
             display: flex;
             gap: 8px;
-            margin-bottom: 16px;
-            background: var(--bg-primary);
+            background: var(--bg-tertiary);
             padding: 6px;
             border-radius: 12px;
         }
 
-        .tab {
-            flex: 1;
-            padding: 10px 16px;
-            background: transparent;
+        .nav-tab {
+            padding: 10px 24px;
             border: none;
+            background: transparent;
             border-radius: 8px;
-            font-size: 13px;
+            font-size: 14px;
             font-weight: 600;
             color: var(--text-secondary);
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: all 0.2s;
             font-family: inherit;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
 
-        .tab:hover {
+        .nav-tab:hover {
             color: var(--text-primary);
-            background: var(--bg-secondary);
         }
 
-        .tab.active {
+        .nav-tab.active {
             background: var(--bg-secondary);
-            color: var(--accent-primary);
-            box-shadow: var(--shadow-sm);
+            color: var(--accent);
+            box-shadow: var(--shadow);
         }
 
-        /* Vulnerability List */
-        .vuln-list {
+        .github-link {
             display: flex;
-            flex-direction: column;
-            gap: 10px;
-            max-height: 380px;
-            overflow-y: auto;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            background: var(--text-primary);
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s;
         }
 
-        .vuln-item {
-            padding: 16px 18px;
-            background: var(--bg-primary);
+        .github-link:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        /* Main Content */
+        .main {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 32px 40px;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ============ PORTFOLIO TAB ============ */
+        .portfolio-hero {
+            text-align: center;
+            padding: 60px 0;
+            background: linear-gradient(135deg, var(--accent-light) 0%, #faf5ff 100%);
+            border-radius: 24px;
+            margin-bottom: 40px;
+        }
+
+        .portfolio-hero h1 {
+            font-size: 42px;
+            font-weight: 800;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .portfolio-hero p {
+            font-size: 18px;
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto 24px;
+        }
+
+        .tech-badges {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .tech-badge {
+            padding: 8px 16px;
+            background: var(--bg-secondary);
+            border-radius: 50px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+        }
+
+        .portfolio-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+            margin-bottom: 40px;
+        }
+
+        .portfolio-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 28px;
+            transition: all 0.3s;
+        }
+
+        .portfolio-card:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .portfolio-card-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--accent-light);
             border-radius: 12px;
-            border-left: 4px solid var(--border-color);
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .vuln-item:hover {
-            background: var(--bg-secondary);
-            transform: translateX(4px);
-            box-shadow: var(--shadow-md);
-        }
-
-        .vuln-item.critical { border-left-color: var(--critical); }
-        .vuln-item.high { border-left-color: var(--high); }
-        .vuln-item.medium { border-left-color: var(--medium); }
-        .vuln-item.low { border-left-color: var(--low); }
-
-        .vuln-item-header {
             display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 16px;
+        }
+
+        .portfolio-card h3 {
+            font-size: 18px;
+            font-weight: 700;
             margin-bottom: 8px;
         }
 
-        .vuln-item-title {
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--text-primary);
-            flex: 1;
-            line-height: 1.4;
-        }
-
-        .vuln-item-id {
-            font-size: 10px;
-            color: var(--text-muted);
-            background: var(--bg-secondary);
-            padding: 3px 8px;
-            border-radius: 4px;
-            font-family: 'SF Mono', Monaco, monospace;
-            font-weight: 500;
-        }
-
-        .vuln-item-resource {
-            font-size: 12px;
+        .portfolio-card p {
+            font-size: 14px;
             color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        /* Attack Path Section */
+        .attack-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 32px;
+            margin-bottom: 40px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .section-title {
+            font-size: 20px;
+            font-weight: 700;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 12px;
         }
 
-        /* Scrollbar - Premium */
-        ::-webkit-scrollbar {
-            width: 6px;
+        .attack-flow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0;
+            flex-wrap: wrap;
+            padding: 20px 0;
         }
 
-        ::-webkit-scrollbar-track {
-            background: var(--bg-primary);
-            border-radius: 3px;
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: var(--border-color);
-            border-radius: 3px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: var(--accent-primary);
-        }
-
-        /* Footer */
-        .footer {
+        .attack-step {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
             text-align: center;
-            padding: 24px 40px;
-            color: var(--text-secondary);
-            font-size: 13px;
-            border-top: 1px solid var(--border-color);
+        }
+
+        .attack-node {
+            width: 120px;
+            padding: 16px 12px;
+            background: var(--bg-tertiary);
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .attack-node:hover {
+            transform: scale(1.05);
+            border-color: var(--accent);
+        }
+
+        .attack-node.critical { border-color: var(--critical); background: var(--critical-bg); }
+        .attack-node.high { border-color: var(--high); background: var(--high-bg); }
+
+        .attack-node-icon { font-size: 28px; margin-bottom: 8px; }
+        .attack-node-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+
+        .attack-arrow {
+            font-size: 24px;
+            color: var(--accent);
+            margin: 0 8px;
+        }
+
+        /* ============ SCANNER TAB ============ */
+        .scanner-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        .scanner-input, .scanner-output {
             background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
         }
 
-        .footer a {
-            color: var(--accent-primary);
-            text-decoration: none;
+        .panel-header {
+            padding: 16px 20px;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
             font-weight: 600;
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
-        .footer a:hover {
-            text-decoration: underline;
+        .code-editor {
+            width: 100%;
+            min-height: 400px;
+            padding: 20px;
+            border: none;
+            background: var(--code-bg);
+            color: #e2e8f0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            resize: vertical;
+        }
+
+        .code-editor::placeholder {
+            color: #64748b;
+        }
+
+        .scan-btn {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .scan-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        .scan-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .results-container {
+            padding: 20px;
+            min-height: 400px;
+        }
+
+        .result-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 360px;
+            color: var(--text-muted);
+        }
+
+        .result-empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+
+        .finding-item {
+            padding: 16px;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            margin-bottom: 12px;
+            border-left: 4px solid var(--border-color);
+        }
+
+        .finding-item.critical { border-left-color: var(--critical); background: var(--critical-bg); }
+        .finding-item.high { border-left-color: var(--high); background: var(--high-bg); }
+        .finding-item.medium { border-left-color: var(--medium); background: var(--medium-bg); }
+        .finding-item.low { border-left-color: var(--low); background: var(--low-bg); }
+
+        .finding-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .finding-title { font-weight: 600; font-size: 14px; }
+
+        .severity-tag {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 50px;
+            text-transform: uppercase;
+        }
+
+        .severity-tag.critical { background: var(--critical); color: white; }
+        .severity-tag.high { background: var(--high); color: white; }
+        .severity-tag.medium { background: var(--medium); color: white; }
+        .severity-tag.low { background: var(--low); color: white; }
+
+        .finding-line { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+        .finding-fix { font-size: 12px; color: var(--low); font-weight: 500; }
+
+        /* ============ LEARN TAB ============ */
+        .learn-hero {
+            text-align: center;
+            padding: 40px;
+            background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+            border-radius: 20px;
+            margin-bottom: 32px;
+        }
+
+        .learn-hero h2 {
+            font-size: 28px;
+            font-weight: 800;
+            margin-bottom: 12px;
+        }
+
+        .learn-hero p {
+            color: var(--text-secondary);
+            font-size: 16px;
+        }
+
+        .lessons-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 20px;
+        }
+
+        .lesson-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            overflow: hidden;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .lesson-card:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .lesson-image {
+            height: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+        }
+
+        .lesson-card:nth-child(1) .lesson-image { background: linear-gradient(135deg, #fee2e2, #fecaca); }
+        .lesson-card:nth-child(2) .lesson-image { background: linear-gradient(135deg, #ffedd5, #fed7aa); }
+        .lesson-card:nth-child(3) .lesson-image { background: linear-gradient(135deg, #dbeafe, #bfdbfe); }
+        .lesson-card:nth-child(4) .lesson-image { background: linear-gradient(135deg, #f3e8ff, #e9d5ff); }
+        .lesson-card:nth-child(5) .lesson-image { background: linear-gradient(135deg, #dcfce7, #bbf7d0); }
+        .lesson-card:nth-child(6) .lesson-image { background: linear-gradient(135deg, #fef3c7, #fde68a); }
+
+        .lesson-content {
+            padding: 20px;
+        }
+
+        .lesson-tag {
+            display: inline-block;
+            padding: 4px 12px;
+            background: var(--accent-light);
+            color: var(--accent);
+            border-radius: 50px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .lesson-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .lesson-desc {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
         }
 
         /* Modal */
@@ -597,36 +521,29 @@
             left: 0;
             right: 0;
             bottom: 0;
-            background: rgba(15, 23, 42, 0.6);
+            background: rgba(15, 23, 42, 0.7);
             backdrop-filter: blur(4px);
             z-index: 1000;
             align-items: center;
             justify-content: center;
+            padding: 20px;
         }
 
-        .modal-overlay.active {
-            display: flex;
-        }
+        .modal-overlay.active { display: flex; }
 
         .modal {
             background: var(--bg-secondary);
             border-radius: 20px;
-            width: 500px;
-            max-width: 90%;
-            box-shadow: var(--shadow-xl);
-            overflow: hidden;
+            width: 600px;
+            max-width: 100%;
+            max-height: 80vh;
+            overflow-y: auto;
             animation: modalIn 0.3s ease;
         }
 
         @keyframes modalIn {
-            from {
-                opacity: 0;
-                transform: scale(0.95) translateY(20px);
-            }
-            to {
-                opacity: 1;
-                transform: scale(1) translateY(0);
-            }
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
         }
 
         .modal-header {
@@ -637,348 +554,269 @@
             align-items: center;
         }
 
-        .modal-title {
-            font-size: 18px;
-            font-weight: 700;
-        }
+        .modal-title { font-size: 20px; font-weight: 700; }
 
         .modal-close {
             width: 36px;
             height: 36px;
             border: none;
-            background: var(--bg-primary);
+            background: var(--bg-tertiary);
             border-radius: 10px;
             cursor: pointer;
             font-size: 18px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s ease;
         }
 
-        .modal-close:hover {
-            background: var(--critical-bg);
-            color: var(--critical);
-        }
+        .modal-body { padding: 24px; }
 
-        .modal-body {
-            padding: 24px;
-        }
-
-        .modal-section {
-            margin-bottom: 20px;
-        }
-
-        .modal-section:last-child {
-            margin-bottom: 0;
-        }
+        .modal-section { margin-bottom: 20px; }
+        .modal-section:last-child { margin-bottom: 0; }
 
         .modal-label {
             font-size: 11px;
             font-weight: 600;
-            color: var(--text-secondary);
+            color: var(--text-muted);
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
 
-        .modal-value {
-            font-size: 14px;
-            color: var(--text-primary);
-            line-height: 1.6;
+        .modal-code {
+            background: var(--code-bg);
+            color: #e2e8f0;
+            padding: 16px;
+            border-radius: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            overflow-x: auto;
         }
 
-        .modal-remediation {
+        .modal-fix {
             background: var(--low-bg);
             border: 1px solid var(--low);
-            border-radius: 12px;
             padding: 16px;
-        }
-
-        .modal-remediation .modal-value {
+            border-radius: 10px;
             color: #166534;
         }
 
-        /* Responsive */
-        @media (max-width: 1200px) {
-            .main-container {
-                grid-template-columns: 1fr;
-            }
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 32px;
+            color: var(--text-secondary);
+            font-size: 14px;
+            border-top: 1px solid var(--border-color);
+            margin-top: 40px;
         }
 
-        @media (max-width: 768px) {
-            .header {
-                flex-direction: column;
-                gap: 16px;
-                padding: 16px 20px;
-            }
-            
-            .header-stats {
-                flex-wrap: wrap;
-                justify-content: center;
-            }
-            
-            .main-container {
-                padding: 16px 20px;
-            }
+        .footer a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 600;
+        }
 
-            .attack-node {
-                width: 260px;
-            }
-
-            .path-branch {
-                flex-direction: column;
-                align-items: center;
-            }
+        /* Responsive */
+        @media (max-width: 900px) {
+            .scanner-container { grid-template-columns: 1fr; }
+            .header-content { flex-direction: column; gap: 16px; height: auto; padding: 16px 0; }
+            .attack-flow { flex-direction: column; }
+            .attack-arrow { transform: rotate(90deg); margin: 8px 0; }
         }
     </style>
 </head>
 <body>
     <header class="header">
-        <div class="logo">
-            <div class="logo-icon">🛡️</div>
-            <div>
-                <div class="logo-text">Security Command Center</div>
-                <div class="logo-subtitle">AWS Security Lab • Real-time Threat Analysis</div>
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🛡️</div>
+                <span class="logo-text">Cloud Security Lab</span>
             </div>
-        </div>
-        <div class="header-stats">
-            <div class="stat-pill critical">🔴 3 Critical</div>
-            <div class="stat-pill high">🟠 5 High</div>
-            <div class="stat-pill medium">🟡 8 Medium</div>
-            <div class="stat-pill low">🟢 12 Low</div>
+            <nav class="nav-tabs">
+                <button class="nav-tab active" data-tab="portfolio">📁 Portfolio</button>
+                <button class="nav-tab" data-tab="scanner">🔍 Scanner</button>
+                <button class="nav-tab" data-tab="learn">📚 Learn</button>
+            </nav>
+            <a href="https://github.com/bhavikam28/aws-security-lab" target="_blank" class="github-link">
+                ⭐ GitHub
+            </a>
         </div>
     </header>
 
-    <main class="main-container">
-        <!-- Attack Path Visualization -->
-        <div class="card">
-            <div class="card-header">
-                <h2 class="card-title">
-                    <span class="card-title-icon">⚔️</span>
-                    Attack Path Analysis
-                </h2>
-                <span class="card-badge">Live</span>
+    <main class="main">
+        <!-- ============ PORTFOLIO TAB ============ -->
+        <div class="tab-content active" id="portfolio">
+            <div class="portfolio-hero">
+                <h1>AWS Security Lab</h1>
+                <p>A production-grade cloud security architecture demonstrating vulnerabilities, attack paths, and detection engineering.</p>
+                <div class="tech-badges">
+                    <span class="tech-badge">☁️ AWS</span>
+                    <span class="tech-badge">🏗️ Terraform</span>
+                    <span class="tech-badge">☸️ Kubernetes</span>
+                    <span class="tech-badge">🐳 Docker</span>
+                    <span class="tech-badge">🔄 GitHub Actions</span>
+                    <span class="tech-badge">🍃 MongoDB</span>
+                </div>
             </div>
-            <div class="card-body">
-                <div class="attack-path-container">
-                    <div class="attack-graph">
-                        <!-- Entry Point -->
-                        <div class="attack-node critical" onclick="showModal('ssh')">
-                            <div class="node-header">
-                                <span class="node-icon">🌐</span>
-                                <span class="severity-badge critical">Critical</span>
-                            </div>
-                            <div class="node-title">SSH Exposed to Internet</div>
-                            <div class="node-desc">Port 22 accessible from 0.0.0.0/0 • CVE-2021-41617</div>
+
+            <div class="portfolio-grid">
+                <div class="portfolio-card">
+                    <div class="portfolio-card-icon">🏗️</div>
+                    <h3>Infrastructure as Code</h3>
+                    <p>Modular Terraform with VPC, EKS, EC2, S3, and security controls. All infrastructure version-controlled and reproducible.</p>
+                </div>
+                <div class="portfolio-card">
+                    <div class="portfolio-card-icon">🔄</div>
+                    <h3>CI/CD Pipelines</h3>
+                    <p>GitHub Actions with security scanning (Checkov, tfsec, Trivy), SBOM generation, and automated deployment.</p>
+                </div>
+                <div class="portfolio-card">
+                    <div class="portfolio-card-icon">☸️</div>
+                    <h3>Kubernetes Security</h3>
+                    <p>EKS cluster with RBAC, service accounts, ingress controller, and intentional security misconfigurations.</p>
+                </div>
+                <div class="portfolio-card">
+                    <div class="portfolio-card-icon">🛡️</div>
+                    <h3>Security Controls</h3>
+                    <p>CloudTrail, AWS Config rules, and detective controls to identify misconfigurations.</p>
+                </div>
+            </div>
+
+            <div class="attack-section">
+                <div class="section-header">
+                    <h2 class="section-title">⚔️ Attack Path Analysis</h2>
+                    <span style="color: var(--text-muted); font-size: 13px;">Click any node for details</span>
+                </div>
+                <div class="attack-flow">
+                    <div class="attack-step">
+                        <div class="attack-node critical" onclick="showAttackModal('ssh')">
+                            <div class="attack-node-icon">🌐</div>
+                            <div class="attack-node-label">SSH Exposed</div>
                         </div>
-
-                        <div class="path-connector">
-                            <div class="connector-line"></div>
-                            <div class="connector-arrow"></div>
+                    </div>
+                    <span class="attack-arrow">→</span>
+                    <div class="attack-step">
+                        <div class="attack-node high" onclick="showAttackModal('ec2')">
+                            <div class="attack-node-icon">🖥️</div>
+                            <div class="attack-node-label">EC2 Compromise</div>
                         </div>
-
-                        <!-- EC2 Instance -->
-                        <div class="attack-node high" onclick="showModal('ec2')">
-                            <div class="node-header">
-                                <span class="node-icon">🖥️</span>
-                                <span class="severity-badge high">High</span>
-                            </div>
-                            <div class="node-title">EC2 Instance Compromise</div>
-                            <div class="node-desc">IMDSv1 enabled • Ubuntu 20.04 LTS (outdated)</div>
+                    </div>
+                    <span class="attack-arrow">→</span>
+                    <div class="attack-step">
+                        <div class="attack-node critical" onclick="showAttackModal('iam')">
+                            <div class="attack-node-icon">🔑</div>
+                            <div class="attack-node-label">IAM Escalation</div>
                         </div>
-
-                        <div class="path-connector">
-                            <div class="connector-line"></div>
-                            <div class="connector-arrow"></div>
+                    </div>
+                    <span class="attack-arrow">→</span>
+                    <div class="attack-step">
+                        <div class="attack-node critical" onclick="showAttackModal('eks')">
+                            <div class="attack-node-icon">☸️</div>
+                            <div class="attack-node-label">EKS Takeover</div>
                         </div>
-
-                        <!-- Branch -->
-                        <div class="path-branch">
-                            <div class="branch-connector"></div>
-                            
-                            <div class="attack-node critical" onclick="showModal('iam')">
-                                <div class="node-header">
-                                    <span class="node-icon">🔑</span>
-                                    <span class="severity-badge critical">Critical</span>
-                                </div>
-                                <div class="node-title">IAM Privilege Escalation</div>
-                                <div class="node-desc">ec2:*, iam:PassRole permissions on *</div>
-                            </div>
-
-                            <div class="attack-node high" onclick="showModal('mongo')">
-                                <div class="node-header">
-                                    <span class="node-icon">🍃</span>
-                                    <span class="severity-badge high">High</span>
-                                </div>
-                                <div class="node-title">MongoDB Credentials</div>
-                                <div class="node-desc">Hardcoded in backup script</div>
-                            </div>
-                        </div>
-
-                        <div class="path-connector">
-                            <div class="connector-line"></div>
-                            <div class="connector-arrow"></div>
-                        </div>
-
-                        <!-- Final targets -->
-                        <div class="path-branch">
-                            <div class="branch-connector"></div>
-                            
-                            <div class="attack-node critical" onclick="showModal('eks')">
-                                <div class="node-header">
-                                    <span class="node-icon">☸️</span>
-                                    <span class="severity-badge critical">Critical</span>
-                                </div>
-                                <div class="node-title">EKS Cluster Takeover</div>
-                                <div class="node-desc">cluster-admin RBAC • Privileged pods</div>
-                            </div>
-
-                            <div class="attack-node high" onclick="showModal('s3')">
-                                <div class="node-header">
-                                    <span class="node-icon">📦</span>
-                                    <span class="severity-badge high">High</span>
-                                </div>
-                                <div class="node-title">Public S3 Data Exposure</div>
-                                <div class="node-desc">Database backups publicly accessible</div>
-                            </div>
-                        </div>
-
-                        <!-- Impact -->
-                        <div class="impact-card">
-                            <div class="impact-icon">🚨</div>
-                            <div class="impact-title">Potential Business Impact</div>
-                            <div class="impact-value">Complete AWS Account Compromise</div>
+                    </div>
+                    <span class="attack-arrow">→</span>
+                    <div class="attack-step">
+                        <div class="attack-node high" onclick="showAttackModal('s3')">
+                            <div class="attack-node-icon">📦</div>
+                            <div class="attack-node-label">Data Breach</div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Right Panel -->
-        <div class="right-panel">
-            <!-- Risk Score Card -->
-            <div class="risk-card">
-                <div class="risk-header">
-                    <div class="risk-circle">
-                        <span class="risk-score">75</span>
+        <!-- ============ SCANNER TAB ============ -->
+        <div class="tab-content" id="scanner">
+            <div class="scanner-container">
+                <div class="scanner-input">
+                    <div class="panel-header">
+                        <span>📝 Paste Your Terraform Code</span>
+                        <button class="scan-btn" onclick="scanCode()">🔍 Scan</button>
                     </div>
-                    <div class="risk-details">
-                        <h3>SECURITY RISK SCORE</h3>
-                        <h2>Critical Risk</h2>
-                        <p>Multiple exploitable attack paths detected with high likelihood of compromise</p>
+                    <textarea class="code-editor" id="codeInput" placeholder='# Paste your Terraform code here...
+
+resource "aws_security_group" "example" {
+  name = "example-sg"
+  
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_s3_bucket" "data" {
+  bucket = "my-data-bucket"
+  acl    = "public-read"
+}'></textarea>
+                </div>
+                <div class="scanner-output">
+                    <div class="panel-header">
+                        <span>📊 Security Findings</span>
+                        <span id="findingCount" style="color: var(--text-muted);">0 issues</span>
+                    </div>
+                    <div class="results-container" id="resultsContainer">
+                        <div class="result-empty">
+                            <div class="result-empty-icon">🔍</div>
+                            <p>Paste code and click "Scan" to analyze</p>
+                        </div>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Vulnerabilities Card -->
-            <div class="card" style="flex: 1;">
-                <div class="card-header">
-                    <h2 class="card-title">
-                        <span class="card-title-icon">🔍</span>
-                        Security Findings
-                    </h2>
-                    <span style="font-size: 12px; color: var(--text-secondary);">28 Total</span>
+        <!-- ============ LEARN TAB ============ -->
+        <div class="tab-content" id="learn">
+            <div class="learn-hero">
+                <h2>📚 Learn Cloud Security</h2>
+                <p>Interactive lessons on common cloud security misconfigurations and how to fix them</p>
+            </div>
+            <div class="lessons-grid">
+                <div class="lesson-card" onclick="showLesson('ssh')">
+                    <div class="lesson-image">🌐</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Network</span>
+                        <h3 class="lesson-title">SSH Exposure Risks</h3>
+                        <p class="lesson-desc">Why exposing SSH to 0.0.0.0/0 is dangerous and how attackers exploit it.</p>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <div class="vuln-stats">
-                        <div class="vuln-stat">
-                            <div class="vuln-stat-value critical">3</div>
-                            <div class="vuln-stat-label">Critical</div>
-                        </div>
-                        <div class="vuln-stat">
-                            <div class="vuln-stat-value high">5</div>
-                            <div class="vuln-stat-label">High</div>
-                        </div>
-                        <div class="vuln-stat">
-                            <div class="vuln-stat-value medium">8</div>
-                            <div class="vuln-stat-label">Medium</div>
-                        </div>
-                        <div class="vuln-stat">
-                            <div class="vuln-stat-value low">12</div>
-                            <div class="vuln-stat-label">Low</div>
-                        </div>
+                <div class="lesson-card" onclick="showLesson('iam')">
+                    <div class="lesson-image">🔑</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">IAM</span>
+                        <h3 class="lesson-title">IAM Privilege Escalation</h3>
+                        <p class="lesson-desc">How overly permissive IAM roles lead to complete account compromise.</p>
                     </div>
-
-                    <div class="tabs">
-                        <button class="tab active" data-filter="all">All</button>
-                        <button class="tab" data-filter="network">Network</button>
-                        <button class="tab" data-filter="iam">IAM</button>
-                        <button class="tab" data-filter="data">Data</button>
+                </div>
+                <div class="lesson-card" onclick="showLesson('s3')">
+                    <div class="lesson-image">📦</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Storage</span>
+                        <h3 class="lesson-title">Public S3 Bucket Risks</h3>
+                        <p class="lesson-desc">The dangers of public S3 buckets and real-world breach examples.</p>
                     </div>
-
-                    <div class="vuln-list">
-                        <div class="vuln-item critical" onclick="showModal('ssh')">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">SSH exposed to 0.0.0.0/0</span>
-                                <span class="vuln-item-id">CKV_AWS_24</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_security_group.mongodb</div>
-                        </div>
-
-                        <div class="vuln-item critical" onclick="showModal('iam')">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">Overly permissive IAM role</span>
-                                <span class="vuln-item-id">CKV_AWS_355</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_iam_role_policy.mongodb</div>
-                        </div>
-
-                        <div class="vuln-item critical" onclick="showModal('s3')">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">Public S3 bucket with sensitive data</span>
-                                <span class="vuln-item-id">CKV_AWS_19</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_s3_bucket.backups</div>
-                        </div>
-
-                        <div class="vuln-item high" onclick="showModal('ec2')">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">IMDSv1 enabled on EC2 instance</span>
-                                <span class="vuln-item-id">CKV_AWS_79</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_instance.mongodb</div>
-                        </div>
-
-                        <div class="vuln-item high">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">MongoDB port exposed to internet</span>
-                                <span class="vuln-item-id">CKV_AWS_260</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_security_group.mongodb</div>
-                        </div>
-
-                        <div class="vuln-item high">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">EBS volume not encrypted</span>
-                                <span class="vuln-item-id">CKV_AWS_189</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_instance.mongodb</div>
-                        </div>
-
-                        <div class="vuln-item medium">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">CloudTrail log validation disabled</span>
-                                <span class="vuln-item-id">CKV_AWS_36</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_cloudtrail.main</div>
-                        </div>
-
-                        <div class="vuln-item medium">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">S3 versioning without MFA delete</span>
-                                <span class="vuln-item-id">CKV_AWS_21</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_s3_bucket.backups</div>
-                        </div>
-
-                        <div class="vuln-item low">
-                            <div class="vuln-item-header">
-                                <span class="vuln-item-title">S3 bucket without access logging</span>
-                                <span class="vuln-item-id">CKV_AWS_18</span>
-                            </div>
-                            <div class="vuln-item-resource">📁 aws_s3_bucket.backups</div>
-                        </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('imds')">
+                    <div class="lesson-image">☁️</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Compute</span>
+                        <h3 class="lesson-title">IMDS Credential Theft</h3>
+                        <p class="lesson-desc">How attackers use SSRF to steal IAM credentials via IMDSv1.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('k8s')">
+                    <div class="lesson-image">☸️</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Kubernetes</span>
+                        <h3 class="lesson-title">K8s RBAC Misconfigs</h3>
+                        <p class="lesson-desc">Why cluster-admin bindings on pods are a critical security risk.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('secrets')">
+                    <div class="lesson-image">🔐</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Secrets</span>
+                        <h3 class="lesson-title">Hardcoded Credentials</h3>
+                        <p class="lesson-desc">The risks of hardcoding secrets and better alternatives.</p>
                     </div>
                 </div>
             </div>
@@ -986,91 +824,163 @@
     </main>
 
     <footer class="footer">
-        <p><strong>Security Command Center</strong> • Built by <a href="https://github.com/bhavikam28">Bhavika Mantri</a> • 
-        <a href="https://github.com/bhavikam28/aws-security-lab">View on GitHub</a></p>
+        <p><strong>Cloud Security Lab</strong> • Built by <a href="https://github.com/bhavikam28">Bhavika Mantri</a></p>
     </footer>
 
     <!-- Modal -->
     <div class="modal-overlay" id="modal">
         <div class="modal">
             <div class="modal-header">
-                <h3 class="modal-title" id="modal-title">Vulnerability Details</h3>
+                <h3 class="modal-title" id="modalTitle">Details</h3>
                 <button class="modal-close" onclick="closeModal()">✕</button>
             </div>
-            <div class="modal-body">
-                <div class="modal-section">
-                    <div class="modal-label">Severity</div>
-                    <div class="modal-value" id="modal-severity"></div>
-                </div>
-                <div class="modal-section">
-                    <div class="modal-label">Description</div>
-                    <div class="modal-value" id="modal-desc"></div>
-                </div>
-                <div class="modal-section">
-                    <div class="modal-label">Affected Resource</div>
-                    <div class="modal-value" id="modal-resource"></div>
-                </div>
-                <div class="modal-section modal-remediation">
-                    <div class="modal-label">✅ Remediation</div>
-                    <div class="modal-value" id="modal-remediation"></div>
-                </div>
-            </div>
+            <div class="modal-body" id="modalBody"></div>
         </div>
     </div>
 
     <script>
-        const vulnerabilities = {
-            ssh: {
-                title: 'SSH Exposed to Internet',
-                severity: '🔴 CRITICAL',
-                description: 'Security group allows SSH (port 22) from any IP address (0.0.0.0/0). This enables brute force attacks, exploitation of SSH vulnerabilities like CVE-2021-41617, and unauthorized access.',
-                resource: 'aws_security_group.mongodb (terraform/modules/ec2-database/main.tf)',
-                remediation: 'Restrict SSH access to specific IP ranges (e.g., corporate VPN) or use AWS Systems Manager Session Manager for secure, keyless access.'
-            },
-            ec2: {
-                title: 'EC2 Instance Security Issues',
-                severity: '🟠 HIGH',
-                description: 'EC2 instance uses IMDSv1 (vulnerable to SSRF credential theft) and runs Ubuntu 20.04 LTS which has known unpatched vulnerabilities. This creates multiple attack vectors.',
-                resource: 'aws_instance.mongodb (terraform/modules/ec2-database/main.tf)',
-                remediation: 'Enable IMDSv2 (http_tokens = "required"), upgrade to latest Ubuntu LTS, and implement automated patching via AWS Systems Manager.'
-            },
-            iam: {
-                title: 'IAM Privilege Escalation Risk',
-                severity: '🔴 CRITICAL',
-                description: 'IAM role attached to EC2 has ec2:*, iam:PassRole, and s3:* permissions on all resources (*). An attacker can use this to create new EC2 instances with admin roles, leading to complete account compromise.',
-                resource: 'aws_iam_role_policy.mongodb_instance (terraform/modules/ec2-database/main.tf)',
-                remediation: 'Apply least privilege principle: restrict permissions to specific resources, remove iam:PassRole, and use permission boundaries.'
-            },
-            mongo: {
-                title: 'MongoDB Credentials Exposed',
-                severity: '🟠 HIGH',
-                description: 'MongoDB admin credentials are hardcoded in the backup script (/opt/mongodb/backup.sh) and uploaded to a publicly accessible S3 bucket. This allows anyone to access the database.',
-                resource: 'user-data.sh backup script + aws_s3_bucket.backups',
-                remediation: 'Store credentials in AWS Secrets Manager, use IAM database authentication, and implement credential rotation.'
-            },
-            eks: {
-                title: 'EKS Cluster Admin Access',
-                severity: '🔴 CRITICAL',
-                description: 'Application pods have cluster-admin RBAC binding, allowing full Kubernetes cluster control. Combined with privileged container settings, this enables container escape and node compromise.',
-                resource: 'ClusterRoleBinding (kubernetes/manifests/rbac.yaml)',
-                remediation: 'Apply namespace-scoped roles instead of cluster-admin, use Pod Security Standards, and remove privileged container capabilities.'
-            },
-            s3: {
-                title: 'Public S3 Bucket with Backups',
-                severity: '🟠 HIGH',
-                description: 'S3 bucket containing MongoDB backups has public-read ACL and allows listing. Backups contain credentials.txt with database passwords, enabling complete data breach.',
-                resource: 'aws_s3_bucket.backups (terraform/modules/storage/main.tf)',
-                remediation: 'Enable S3 Block Public Access at account level, use bucket policies with specific principals, and encrypt backups with KMS.'
+        // Tab Navigation
+        document.querySelectorAll('.nav-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // Scanner Logic
+        const securityRules = [
+            { pattern: /cidr_blocks\s*=\s*\["0\.0\.0\.0\/0"\]/gi, severity: 'critical', title: 'SSH/Port exposed to internet', desc: 'Security group allows access from any IP (0.0.0.0/0)', fix: 'Restrict to specific IP ranges or use VPN' },
+            { pattern: /acl\s*=\s*"public-read"/gi, severity: 'critical', title: 'Public S3 bucket', desc: 'S3 bucket allows public read access', fix: 'Use acl = "private" and bucket policies' },
+            { pattern: /acl\s*=\s*"public-read-write"/gi, severity: 'critical', title: 'Public writable S3 bucket', desc: 'S3 bucket allows public write access', fix: 'Never use public-read-write, use IAM policies' },
+            { pattern: /encrypted\s*=\s*false/gi, severity: 'high', title: 'Unencrypted storage', desc: 'Storage volume encryption is disabled', fix: 'Set encrypted = true' },
+            { pattern: /http_tokens\s*=\s*"optional"/gi, severity: 'high', title: 'IMDSv1 enabled', desc: 'EC2 allows IMDSv1 which is vulnerable to SSRF', fix: 'Set http_tokens = "required" for IMDSv2' },
+            { pattern: /protocol\s*=\s*"-1"/gi, severity: 'medium', title: 'All traffic allowed', desc: 'Security group allows all protocols', fix: 'Specify exact protocols needed (tcp, udp)' },
+            { pattern: /from_port\s*=\s*0[\s\S]*?to_port\s*=\s*65535/gi, severity: 'high', title: 'All ports exposed', desc: 'Security group allows all port range', fix: 'Restrict to specific ports needed' },
+            { pattern: /"iam:PassRole"/gi, severity: 'critical', title: 'iam:PassRole permission', desc: 'Allows privilege escalation via role passing', fix: 'Add resource constraints or remove if not needed' },
+            { pattern: /Resource\s*=\s*"\*"/gi, severity: 'high', title: 'Wildcard resource', desc: 'IAM policy applies to all resources', fix: 'Specify exact resource ARNs' },
+            { pattern: /Action\s*=\s*"\*"/gi, severity: 'critical', title: 'Full admin access', desc: 'IAM policy allows all actions', fix: 'Apply least privilege - specify exact actions' },
+            { pattern: /versioning\s*{\s*enabled\s*=\s*false/gi, severity: 'medium', title: 'S3 versioning disabled', desc: 'Cannot recover from accidental deletes', fix: 'Enable versioning for important buckets' },
+            { pattern: /block_public_acls\s*=\s*false/gi, severity: 'high', title: 'Public ACLs allowed', desc: 'S3 bucket can have public ACLs', fix: 'Set block_public_acls = true' },
+        ];
+
+        function scanCode() {
+            const code = document.getElementById('codeInput').value;
+            const resultsContainer = document.getElementById('resultsContainer');
+            const findings = [];
+
+            securityRules.forEach(rule => {
+                const matches = code.match(rule.pattern);
+                if (matches) {
+                    matches.forEach(match => {
+                        const lineNum = code.substring(0, code.indexOf(match)).split('\n').length;
+                        findings.push({ ...rule, line: lineNum, match: match.trim() });
+                    });
+                }
+            });
+
+            document.getElementById('findingCount').textContent = `${findings.length} issue${findings.length !== 1 ? 's' : ''} found`;
+
+            if (findings.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="result-empty" style="color: var(--low);">
+                        <div class="result-empty-icon">✅</div>
+                        <p>No security issues detected!</p>
+                    </div>`;
+                return;
             }
+
+            resultsContainer.innerHTML = findings.map(f => `
+                <div class="finding-item ${f.severity}">
+                    <div class="finding-header">
+                        <span class="finding-title">${f.title}</span>
+                        <span class="severity-tag ${f.severity}">${f.severity}</span>
+                    </div>
+                    <div class="finding-line">📍 Line ${f.line}: <code>${f.match.substring(0, 50)}...</code></div>
+                    <div class="finding-fix">✅ Fix: ${f.fix}</div>
+                </div>
+            `).join('');
+        }
+
+        // Modal Content
+        const attackDetails = {
+            ssh: { title: 'SSH Exposed to Internet', content: `
+                <div class="modal-section"><div class="modal-label">The Problem</div><p>Security group allows SSH (port 22) from 0.0.0.0/0, meaning anyone on the internet can attempt to connect.</p></div>
+                <div class="modal-section"><div class="modal-label">Attack Vector</div><p>Attackers use automated tools to scan for open SSH ports and attempt brute force attacks or exploit known SSH vulnerabilities like CVE-2021-41617.</p></div>
+                <div class="modal-section"><div class="modal-label">Vulnerable Code</div><div class="modal-code">cidr_blocks = ["0.0.0.0/0"]  # BAD!</div></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Remediation</div><p>Restrict to specific IPs, use a bastion host, or better yet - use AWS Systems Manager Session Manager for keyless access.</p></div>
+            `},
+            ec2: { title: 'EC2 Instance Compromise', content: `
+                <div class="modal-section"><div class="modal-label">The Problem</div><p>EC2 instance uses IMDSv1 and runs outdated Ubuntu 20.04, creating multiple attack vectors.</p></div>
+                <div class="modal-section"><div class="modal-label">Attack Vector</div><p>1. SSRF vulnerability in application → Query IMDSv1 → Steal IAM credentials<br>2. Exploit unpatched OS vulnerabilities</p></div>
+                <div class="modal-section"><div class="modal-label">Vulnerable Code</div><div class="modal-code">http_tokens = "optional"  # IMDSv1 enabled - BAD!</div></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Remediation</div><p>Enable IMDSv2 (http_tokens = "required"), keep OS updated, use AWS Inspector for vulnerability scanning.</p></div>
+            `},
+            iam: { title: 'IAM Privilege Escalation', content: `
+                <div class="modal-section"><div class="modal-label">The Problem</div><p>IAM role has ec2:*, iam:PassRole, and s3:* on all resources (*), enabling complete privilege escalation.</p></div>
+                <div class="modal-section"><div class="modal-label">Attack Vector</div><p>1. Compromise EC2 instance<br>2. Use IAM role to create new EC2 with admin role<br>3. Full account takeover</p></div>
+                <div class="modal-section"><div class="modal-label">Vulnerable Code</div><div class="modal-code">Action = ["ec2:*", "iam:PassRole"]<br>Resource = "*"  # BAD!</div></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Remediation</div><p>Apply least privilege: specify exact actions needed, use resource ARNs, add permission boundaries.</p></div>
+            `},
+            eks: { title: 'EKS Cluster Takeover', content: `
+                <div class="modal-section"><div class="modal-label">The Problem</div><p>Application pods have cluster-admin RBAC binding, allowing full Kubernetes cluster control.</p></div>
+                <div class="modal-section"><div class="modal-label">Attack Vector</div><p>1. Compromise application pod<br>2. Use service account token for cluster-admin access<br>3. Read secrets, create privileged pods, escape to node</p></div>
+                <div class="modal-section"><div class="modal-label">Vulnerable Code</div><div class="modal-code">roleRef:<br>  kind: ClusterRole<br>  name: cluster-admin  # BAD!</div></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Remediation</div><p>Use namespace-scoped roles, apply Pod Security Standards, never give cluster-admin to application workloads.</p></div>
+            `},
+            s3: { title: 'Public S3 Data Breach', content: `
+                <div class="modal-section"><div class="modal-label">The Problem</div><p>S3 bucket containing database backups has public-read ACL, exposing sensitive data to anyone.</p></div>
+                <div class="modal-section"><div class="modal-label">Attack Vector</div><p>1. Attacker discovers bucket (via DNS, git history, or scanning)<br>2. Downloads all backup files<br>3. Extracts credentials and customer data</p></div>
+                <div class="modal-section"><div class="modal-label">Vulnerable Code</div><div class="modal-code">acl = "public-read"  # BAD!</div></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Remediation</div><p>Enable S3 Block Public Access at account level, use private ACL, encrypt with KMS, enable access logging.</p></div>
+            `}
         };
 
-        function showModal(type) {
-            const vuln = vulnerabilities[type];
-            document.getElementById('modal-title').textContent = vuln.title;
-            document.getElementById('modal-severity').innerHTML = vuln.severity;
-            document.getElementById('modal-desc').textContent = vuln.description;
-            document.getElementById('modal-resource').textContent = vuln.resource;
-            document.getElementById('modal-remediation').textContent = vuln.remediation;
+        const lessons = {
+            ssh: { title: '🌐 SSH Exposure Risks', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Why exposing SSH to 0.0.0.0/0 is one of the most common and dangerous misconfigurations in cloud environments.</p></div>
+                <div class="modal-section"><div class="modal-label">Real-World Impact</div><p>• Over 47,000 SSH servers are attacked every day<br>• Average time to compromise: under 10 minutes<br>• Leads to cryptomining, ransomware, or lateral movement</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Never expose SSH to 0.0.0.0/0<br>✅ Use bastion hosts or VPN<br>✅ Better: Use AWS Session Manager (no ports needed)<br>✅ Enable MFA for SSH access</p></div>
+            `},
+            iam: { title: '🔑 IAM Privilege Escalation', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>How overly permissive IAM roles create privilege escalation paths leading to complete account compromise.</p></div>
+                <div class="modal-section"><div class="modal-label">Dangerous Permissions</div><p>• <code>iam:PassRole</code> - Pass any role to new resources<br>• <code>ec2:*</code> - Create instances with any role<br>• <code>Resource: "*"</code> - No resource restrictions</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Apply least privilege principle<br>✅ Use permission boundaries<br>✅ Specify exact resource ARNs<br>✅ Regularly audit IAM policies</p></div>
+            `},
+            s3: { title: '📦 Public S3 Bucket Risks', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>The dangers of public S3 buckets and why they're responsible for many of the largest data breaches.</p></div>
+                <div class="modal-section"><div class="modal-label">Famous Breaches</div><p>• Capital One - 100M records via S3<br>• Twitch - 125GB source code leak<br>• Facebook - 540M records exposed</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Enable S3 Block Public Access at account level<br>✅ Use bucket policies, not ACLs<br>✅ Enable encryption with KMS<br>✅ Enable access logging and monitoring</p></div>
+            `},
+            imds: { title: '☁️ IMDS Credential Theft', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>How attackers exploit Server-Side Request Forgery (SSRF) to steal IAM credentials from EC2 instances.</p></div>
+                <div class="modal-section"><div class="modal-label">The Attack</div><p>1. Find SSRF vulnerability in application<br>2. Request <code>http://169.254.169.254/latest/meta-data/iam/security-credentials/</code><br>3. Get temporary IAM credentials<br>4. Use credentials to access AWS resources</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Always use IMDSv2 (http_tokens = "required")<br>✅ Set hop limit to 1<br>✅ Validate and sanitize all user inputs<br>✅ Use VPC endpoints instead of public APIs</p></div>
+            `},
+            k8s: { title: '☸️ K8s RBAC Misconfigs', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Why granting cluster-admin to application pods is a critical security risk.</p></div>
+                <div class="modal-section"><div class="modal-label">The Danger</div><p>With cluster-admin, a compromised pod can:<br>• Read all secrets in all namespaces<br>• Create privileged pods for container escape<br>• Modify RBAC to create backdoors<br>• Access the Kubernetes API as admin</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Use namespace-scoped roles<br>✅ Apply Pod Security Standards<br>✅ Never bind cluster-admin to service accounts<br>✅ Audit RBAC regularly with tools like rbac-lookup</p></div>
+            `},
+            secrets: { title: '🔐 Hardcoded Credentials', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Why hardcoding secrets in code, configs, or environment variables is dangerous.</p></div>
+                <div class="modal-section"><div class="modal-label">Where Secrets Leak</div><p>• Git repositories (even private ones)<br>• Docker images and layers<br>• Environment variables (visible in process list)<br>• Logs and error messages</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Use AWS Secrets Manager or Parameter Store<br>✅ Use IAM roles instead of access keys<br>✅ Implement secret rotation<br>✅ Scan for secrets with tools like truffleHog</p></div>
+            `}
+        };
+
+        function showAttackModal(type) {
+            const data = attackDetails[type];
+            document.getElementById('modalTitle').textContent = data.title;
+            document.getElementById('modalBody').innerHTML = data.content;
+            document.getElementById('modal').classList.add('active');
+        }
+
+        function showLesson(type) {
+            const data = lessons[type];
+            document.getElementById('modalTitle').textContent = data.title;
+            document.getElementById('modalBody').innerHTML = data.content;
             document.getElementById('modal').classList.add('active');
         }
 
@@ -1078,21 +988,11 @@
             document.getElementById('modal').classList.remove('active');
         }
 
-        // Close modal on overlay click
-        document.getElementById('modal').addEventListener('click', function(e) {
-            if (e.target === this) closeModal();
+        document.getElementById('modal').addEventListener('click', e => {
+            if (e.target.id === 'modal') closeModal();
         });
 
-        // Tab functionality
-        document.querySelectorAll('.tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-            });
-        });
-
-        // Close modal on Escape key
-        document.addEventListener('keydown', function(e) {
+        document.addEventListener('keydown', e => {
             if (e.key === 'Escape') closeModal();
         });
     </script>

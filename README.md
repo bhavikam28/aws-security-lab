@@ -27,7 +27,7 @@ This repository showcases advanced cloud security engineering through a producti
 
 ### High-Level Architecture Diagram
 
-![Architecture Diagram](docs/diagrams/architecture.png)
+![Architecture Diagram](docs/diagrams/Architecture%20Diagram.png)
 
 ```
                               ┌─────────────────┐
@@ -90,7 +90,7 @@ This project implements three automated pipelines using GitHub Actions with OIDC
 
 ### Pipeline 1: Infrastructure Security Scan
 
-![Security Scan Pipeline](docs/diagrams/pipeline-security-scan.png)
+![Security Scan Pipeline](docs/diagrams/Infra%20Scan%20Pipeline.png)
 
 **Trigger:** Push events to `terraform/**` paths.
 
@@ -103,7 +103,7 @@ This project implements three automated pipelines using GitHub Actions with OIDC
 
 ### Pipeline 2: Application Build & Delivery
 
-![Container Build Pipeline](docs/diagrams/pipeline-container-build.png)
+![Container Build Pipeline](docs/diagrams/Container%20Build%20%20%26%20Deploy.png)
 
 **Trigger:** Push events to `application/**` paths.
 
@@ -117,7 +117,7 @@ This project implements three automated pipelines using GitHub Actions with OIDC
 
 ### Pipeline 3: Infrastructure Deployment (Terraform)
 
-![Terraform Deploy Pipeline](docs/diagrams/pipeline-terraform-deploy.png)
+![Terraform Deploy Pipeline](docs/diagrams/Terrform%20Deploy%20Pipeline.png)
 
 **Trigger:** Push events to `terraform/**` paths.
 

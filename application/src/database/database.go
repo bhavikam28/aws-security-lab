@@ -33,6 +33,6 @@ func CreateMongoClient() *mongo.Client {
 }
 
 func OpenCollection(client *mongo.Client, collectionName string) *mongo.Collection {
-	return client.Database("wizlab").Collection(collectionName)
+	return client.Database("securitylab").Collection(collectionName)
 }
 

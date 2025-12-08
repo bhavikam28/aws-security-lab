@@ -3,7 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
-	controller "github.com/wiz-security-lab/todo-app/controllers"
+	controller "github.com/aws-security-lab/todo-app/controllers"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 )
@@ -25,20 +25,20 @@ func dashboard(c *gin.Context) {
 	c.HTML(http.StatusOK, "dashboard.html", nil)
 }
 
-// Exercise file endpoint (verification)
-func wizexercise(c *gin.Context) {
-	content, err := os.ReadFile("/app/wizexercise.txt")
+// Verification file endpoint
+func verification(c *gin.Context) {
+	content, err := os.ReadFile("/app/verification.txt")
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{
-			"error": "wizexercise.txt not found",
+			"error": "verification.txt not found",
 			"message": err.Error(),
 		})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"file": "wizexercise.txt",
+		"file": "verification.txt",
 		"content": string(content),
-		"path": "/app/wizexercise.txt",
+		"path": "/app/verification.txt",
 		"exists": true,
 	})
 }
@@ -52,7 +52,7 @@ func main() {
 
 	// Health and utility endpoints
 	router.GET("/health", health)
-	router.GET("/wizexercise", wizexercise)
+	router.GET("/verify", verification)
 	router.GET("/dashboard", dashboard)
 	router.GET("/security", dashboard)
 

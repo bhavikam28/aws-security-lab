@@ -77,11 +77,11 @@ module "storage" {
   source = "../../modules/storage"
 
   project_name = "aws-security-lab"
-  bucket_name  = "wiz-mongo-backups-${random_id.bucket.hex}"
+  bucket_name  = "security-lab-mongo-backups-${random_id.bucket.hex}"
 
   tags = {
     Environment = "lab"
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
   }
 }
 ```

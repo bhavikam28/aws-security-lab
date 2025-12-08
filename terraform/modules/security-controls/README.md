@@ -77,12 +77,12 @@ module "security" {
   source = "../../modules/security-controls"
 
   project_name          = "aws-security-lab"
-  cloudtrail_bucket_name = "wiz-cloudtrail-logs"
-  config_bucket_name     = "wiz-config-bucket"
+  cloudtrail_bucket_name = "security-lab-cloudtrail-logs"
+  config_bucket_name     = "security-lab-config-bucket"
 
   tags = {
     Environment = "lab"
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
   }
 }
 ```

@@ -50,7 +50,7 @@ variable "mongodb_admin_pass" {
 variable "mongodb_database" {
   description = "MongoDB database name"
   type        = string
-  default     = "wizlab"
+  default     = "securitylab"
 }
 
 variable "s3_backup_bucket" {

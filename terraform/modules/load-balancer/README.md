@@ -46,7 +46,7 @@ module "alb" {
 
   tags = {
     Environment = "lab"
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
   }
 }
 ```

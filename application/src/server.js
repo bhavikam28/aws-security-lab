@@ -14,8 +14,8 @@ const PORT = process.env.PORT || 3000;
 
 // INTENTIONAL: MongoDB credentials in environment variables
 // Should use Kubernetes secrets
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://appuser:AppPassword123!@mongodb:27017/wizlab?authSource=wizlab';
-const MONGODB_DB = process.env.MONGODB_DB || 'wizlab';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://appuser:AppPassword123!@mongodb:27017/securitylab?authSource=securitylab';
+const MONGODB_DB = process.env.MONGODB_DB || 'securitylab';
 const MONGODB_COLLECTION = process.env.MONGODB_COLLECTION || 'todos';
 
 let db;
@@ -35,20 +35,20 @@ app.get('/health', (req, res) => {
   });
 });
 
-// Read wizexercise.txt file
-app.get('/wizexercise', (req, res) => {
+// Read verification.txt file
+app.get('/verify', (req, res) => {
   try {
-    const filePath = path.join(__dirname, 'wizexercise.txt');
+    const filePath = path.join(__dirname, 'verification.txt');
     const content = fs.readFileSync(filePath, 'utf8');
     res.status(200).json({
-      file: 'wizexercise.txt',
+      file: 'verification.txt',
       content: content,
       path: filePath,
       exists: true
     });
   } catch (error) {
     res.status(404).json({
-      error: 'wizexercise.txt not found',
+      error: 'verification.txt not found',
       message: error.message
     });
   }
@@ -137,7 +137,7 @@ app.get('/', (req, res) => {
     version: '1.0.0',
     endpoints: {
       health: '/health',
-      wizexercise: '/wizexercise',
+      verify: '/verify',
       todos: '/api/todos',
       createTodo: 'POST /api/todos',
       updateTodo: 'PUT /api/todos/:id',
@@ -185,7 +185,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Todo Application listening on port ${PORT}`);
     console.log(`Health check: http://localhost:${PORT}/health`);
-    console.log(`Verification file: http://localhost:${PORT}/wizexercise`);
+    console.log(`Verification file: http://localhost:${PORT}/verify`);
   });
 }
 

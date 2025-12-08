@@ -1,5 +1,5 @@
 {
-  "name": "wiz-todo-app",
+  "name": "todo-app",
   "version": "1.0.0",
   "description": "Todo application for AWS Security Lab - demonstrates MongoDB integration",
   "main": "server.js",

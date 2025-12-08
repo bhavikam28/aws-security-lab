@@ -1,4 +1,4 @@
-module github.com/wiz-security-lab/todo-app
+module github.com/aws-security-lab/todo-app
 
 go 1.19
 

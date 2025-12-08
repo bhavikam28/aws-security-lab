@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wiz-security-lab/todo-app/auth"
-	"github.com/wiz-security-lab/todo-app/database"
-	"github.com/wiz-security-lab/todo-app/models"
+	"github.com/aws-security-lab/todo-app/auth"
+	"github.com/aws-security-lab/todo-app/database"
+	"github.com/aws-security-lab/todo-app/models"
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"

@@ -88,14 +88,14 @@ module "mongodb" {
   mongodb_version     = "4.4.6"
   mongodb_admin_user  = "admin"
   mongodb_admin_pass  = "ChangeMe123!"
-  mongodb_database    = "wizlab"
+  mongodb_database    = "securitylab"
   
   s3_backup_bucket    = module.storage.backup_bucket_name
   aws_region         = "us-east-1"
 
   tags = {
     Environment = "lab"
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
   }
 }
 ```

@@ -4,7 +4,7 @@ metadata:
   name: todo-app-config
   namespace: security-lab
 data:
-  MONGODB_DB: "wizlab"
+  MONGODB_DB: "securitylab"
   # INTENTIONAL: MongoDB URI will be in Secret, but ConfigMap is less secure
   # Should use Secret for all sensitive data
 

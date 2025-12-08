@@ -9,7 +9,7 @@ This file demonstrates custom file inclusion in Docker container images.
 It validates the build process and container deployment.
 
 Verification:
-  kubectl exec -n security-lab <pod-name> -- cat /app/wizexercise.txt
+  kubectl exec -n security-lab <pod-name> -- cat /app/verification.txt
 
 Built with: Go + Gin Framework + MongoDB
 Platform: AWS EKS with ALB Ingress Controller

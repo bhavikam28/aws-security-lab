@@ -1,6 +1,6 @@
 #!/bin/bash
 # Comprehensive deployment verification script
-# Verifies all requirements from PROJECT_SUMMARY.md
+# Verifies all components of the AWS Security Lab deployment
 
 set -e
 
@@ -43,7 +43,7 @@ echo ""
 echo "5. Checking cluster-admin RBAC..."
 CLUSTER_ADMIN=$(kubectl get clusterrolebinding todo-app-cluster-admin -o jsonpath='{.roleRef.name}' 2>/dev/null || echo "")
 if [ "$CLUSTER_ADMIN" == "cluster-admin" ]; then
-  echo "✅ Cluster-admin RBAC configured (INTENTIONAL vulnerability)"
+  echo "✅ Cluster-admin RBAC configured"
 else
   echo "⚠️  Cluster-admin RBAC not found"
 fi
@@ -60,15 +60,15 @@ else
 fi
 echo ""
 
-# Verify wizexercise.txt
-echo "7. Verifying wizexercise.txt..."
-./scripts/validation/verify-wizexercise.sh
+# Verify deployment file
+echo "7. Verifying deployment file..."
+./scripts/validation/verify-deployment-file.sh
 echo ""
 
-# Check MongoDB connection
-echo "8. Checking MongoDB connection from pod..."
+# Check application health
+echo "8. Checking application health..."
 POD_NAME=$(kubectl get pods -n security-lab -l app=todo-app -o jsonpath='{.items[0].metadata.name}')
-if kubectl exec -n security-lab $POD_NAME -- wget -q -O- http://localhost:8080/health 2>/dev/null | grep -q "healthy" || kubectl exec -n security-lab $POD_NAME -- cat /app/wizexercise.txt >/dev/null 2>&1; then
+if kubectl exec -n security-lab $POD_NAME -- wget -q -O- http://localhost:8080/health 2>/dev/null | grep -q "healthy" || kubectl exec -n security-lab $POD_NAME -- cat /app/verification.txt >/dev/null 2>&1; then
   echo "✅ Application health check passed"
 else
   echo "⚠️  Application health check failed"
@@ -80,6 +80,5 @@ echo "✅ All critical checks passed"
 echo ""
 echo "Next steps:"
 echo "1. Access application: kubectl get ingress -n security-lab"
-echo "2. Verify wizexercise.txt: ./scripts/validation/verify-wizexercise.sh"
+echo "2. Verify deployment: ./scripts/validation/verify-deployment-file.sh"
 echo "3. Test API: curl http://<ingress-url>/api/todos"
-

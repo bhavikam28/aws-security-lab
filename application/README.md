@@ -1,10 +1,18 @@
-# Todo Application (Go)
+# Todo Application
 
 A Go-based todo application with MongoDB integration, designed for the AWS Security Lab.
+
+## Technology Stack
+
+- **Backend**: Go 1.19 with Gin Framework
+- **Database**: MongoDB
+- **Authentication**: JWT
+- **Container**: Docker with multi-stage build
 
 ## Quick Start
 
 ### Prerequisites
+
 - Go 1.19 or later
 - MongoDB instance (local or remote)
 - Docker (optional, for containerized deployment)
@@ -20,7 +28,7 @@ go mod tidy
 
 # Create .env file
 cat > .env << EOF
-MONGODB_URI=mongodb://localhost:27017/wizlab
+MONGODB_URI=mongodb://localhost:27017/securitylab
 SECRET_KEY=your-secret-key-here
 EOF
 
@@ -35,13 +43,13 @@ The application will be available at `http://localhost:8080`
 ```bash
 # Build the image
 cd application
-docker build -t wiz-todo-app:latest .
+docker build -t todo-app:latest .
 
 # Run container
 docker run -p 8080:8080 \
-  -e MONGODB_URI="mongodb://host:27017/wizlab" \
+  -e MONGODB_URI="mongodb://host:27017/securitylab" \
   -e SECRET_KEY="your-secret-key" \
-  wiz-todo-app:latest
+  todo-app:latest
 ```
 
 ## Features
@@ -50,61 +58,108 @@ docker run -p 8080:8080 \
 - User authentication with JWT
 - MongoDB integration
 - Health check endpoint
-- wizexercise.txt file inclusion
 - Web UI for todo management
-
-## Intentional Security Issues
-
-1. **Outdated Base Image**: golang:1.19, alpine:3.17.0 (outdated versions)
-2. **Running as Root**: Container runs as root user
-3. **No Healthcheck**: No container health monitoring
-4. **Credentials in Environment Variables**: MongoDB credentials visible
-5. **No TLS**: MongoDB connection without encryption
-
-## Building the Image
-
-```bash
-cd application
-docker build -t wiz-todo-app:latest .
-```
-
-## Running Locally
-
-```bash
-# Set MongoDB connection string
-export MONGODB_URI="mongodb://user:pass@host:27017/wizlab"
-export SECRET_KEY="your-secret-key"
-
-# Run container
-docker run -p 8080:8080 \
-  -e MONGODB_URI="$MONGODB_URI" \
-  -e SECRET_KEY="$SECRET_KEY" \
-  wiz-todo-app:latest
-```
-
-## Verifying wizexercise.txt
-
-```bash
-# In running container
-docker exec <container-id> cat /app/wizexercise.txt
-
-# Via API
-curl http://localhost:8080/wizexercise
-```
+- Security dashboard
 
 ## API Endpoints
 
-- `GET /` - Login page
-- `GET /health` - Health check
-- `GET /wizexercise` - Read wizexercise.txt file
-- `GET /todos/:userid` - Get all todos for user
-- `POST /todo/:userid` - Create todo
-- `PUT /todo` - Update todo
-- `DELETE /todo/:userid/:id` - Delete todo
-- `POST /signup` - User registration
-- `POST /login` - User login
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/` | GET | Login page |
+| `/health` | GET | Health check |
+| `/verify` | GET | Deployment verification |
+| `/dashboard` | GET | Security dashboard |
+| `/todos/:userid` | GET | Get all todos for user |
+| `/todo/:userid` | POST | Create todo |
+| `/todo` | PUT | Update todo |
+| `/todo/:userid/:id` | DELETE | Delete todo |
+| `/signup` | POST | User registration |
+| `/login` | POST | User login |
 
 ## Environment Variables
 
-- `MONGODB_URI`: MongoDB connection string
-- `SECRET_KEY`: JWT secret key
+| Variable | Description | Example |
+|----------|-------------|---------|
+| `MONGODB_URI` | MongoDB connection string | `mongodb://localhost:27017/securitylab` |
+| `SECRET_KEY` | JWT secret key | `your-secret-key` |
+
+## Docker Build
+
+```bash
+# Build the image
+cd application
+docker build -t todo-app:latest .
+
+# Verify the build
+docker run --rm --entrypoint cat todo-app:latest /app/verification.txt
+```
+
+## Local Development with Docker MongoDB
+
+```bash
+# Start MongoDB container
+docker run -d -p 27017:27017 --name mongodb mongo:4.4
+
+# Run application
+cd application/src
+export MONGODB_URI="mongodb://localhost:27017/securitylab"
+export SECRET_KEY="dev-secret-key"
+go run main.go
+```
+
+## Project Structure
+
+```
+application/
+├── src/
+│   ├── main.go              # Application entry point
+│   ├── controllers/         # API controllers
+│   │   ├── todoController.go
+│   │   └── userController.go
+│   ├── database/
+│   │   └── database.go      # MongoDB connection
+│   ├── models/
+│   │   └── models.go        # Data models
+│   ├── auth/
+│   │   └── auth.go          # JWT authentication
+│   ├── assets/              # Frontend files
+│   │   ├── login.html
+│   │   ├── todo.html
+│   │   ├── dashboard.html
+│   │   ├── css/
+│   │   └── js/
+│   ├── go.mod
+│   └── go.sum
+├── Dockerfile               # Multi-stage Docker build
+└── README.md
+```
+
+## Troubleshooting
+
+### MongoDB Connection Error
+
+```bash
+# Check if MongoDB is running
+docker ps | grep mongodb
+
+# Verify connection string
+mongo "mongodb://localhost:27017/securitylab" --eval "db.stats()"
+```
+
+### Port Already in Use
+
+```bash
+# Find process using port 8080
+lsof -i :8080  # Linux/Mac
+netstat -ano | findstr :8080  # Windows
+
+# Change port in main.go if needed
+```
+
+### Go Module Errors
+
+```bash
+# Clean and re-download
+go clean -modcache
+go mod tidy
+```

@@ -67,7 +67,7 @@ variable "mongodb_admin_pass" {
 variable "mongodb_database" {
   description = "MongoDB database name"
   type        = string
-  default     = "wizlab"
+  default     = "securitylab"
 }
 
 variable "mongodb_version" {
@@ -128,7 +128,7 @@ variable "tags" {
   description = "Common tags for all resources"
   type        = map(string)
   default = {
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
     Environment = "lab"
     ManagedBy   = "terraform"
   }

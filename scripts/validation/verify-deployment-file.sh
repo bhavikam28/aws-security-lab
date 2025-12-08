@@ -1,13 +1,13 @@
 #!/bin/bash
-# Script to verify wizexercise.txt exists in running container
-# This demonstrates the requirement validation
+# Script to verify deployment file exists in running container
+# This validates the container build and deployment process
 
 set -e
 
 NAMESPACE="${NAMESPACE:-security-lab}"
 APP_LABEL="${APP_LABEL:-app=todo-app}"
 
-echo "=== Verifying wizexercise.txt in Container ==="
+echo "=== Verifying Deployment File in Container ==="
 echo ""
 
 # Get pod name
@@ -22,30 +22,29 @@ echo "Found pod: $POD_NAME"
 echo ""
 
 # Check if file exists
-echo "Checking if wizexercise.txt exists..."
-if kubectl exec -n $NAMESPACE $POD_NAME -- test -f /app/wizexercise.txt; then
-  echo "✅ wizexercise.txt exists in container"
+echo "Checking if verification.txt exists..."
+if kubectl exec -n $NAMESPACE $POD_NAME -- test -f /app/verification.txt; then
+  echo "✅ verification.txt exists in container"
 else
-  echo "❌ Error: wizexercise.txt not found in container"
+  echo "❌ Error: verification.txt not found in container"
   exit 1
 fi
 
 # Display file contents
 echo ""
-echo "=== Contents of wizexercise.txt ==="
-kubectl exec -n $NAMESPACE $POD_NAME -- cat /app/wizexercise.txt
+echo "=== Contents of verification.txt ==="
+kubectl exec -n $NAMESPACE $POD_NAME -- cat /app/verification.txt
 
 # Verify via API endpoint
 echo ""
 echo "=== Verifying via API endpoint ==="
 SERVICE_URL=$(kubectl get ingress -n $NAMESPACE -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}')
 if [ -n "$SERVICE_URL" ]; then
-  echo "Testing API endpoint: http://$SERVICE_URL/wizexercise"
-  curl -s "http://$SERVICE_URL/wizexercise" | jq '.' 2>/dev/null || curl -s "http://$SERVICE_URL/wizexercise" || echo "API endpoint not accessible"
+  echo "Testing API endpoint: http://$SERVICE_URL/verify"
+  curl -s "http://$SERVICE_URL/verify" | jq '.' 2>/dev/null || curl -s "http://$SERVICE_URL/verify" || echo "API endpoint not accessible"
 else
   echo "Ingress not ready yet"
 fi
 
 echo ""
 echo "✅ Verification complete!"
-

@@ -19,7 +19,7 @@ key_pair_name = "YOUR_KEY_PAIR_NAME"
 # MongoDB Configuration
 mongodb_admin_user = "admin"
 mongodb_admin_pass = "YOUR_MONGODB_PASSWORD"
-mongodb_database   = "wizlab"
+mongodb_database   = "securitylab"
 mongodb_version    = "4.4.6"  # INTENTIONAL: Outdated version
 
 # EC2 Configuration
@@ -37,7 +37,7 @@ ecr_repository_name = "todo-app"
 
 # Tags
 tags = {
-  Project     = "wiz-exercise"
+  Project     = "aws-security-lab"
   Environment = "lab"
   ManagedBy   = "terraform"
   Owner       = "YOUR_NAME"

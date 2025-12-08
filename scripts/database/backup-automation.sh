@@ -43,7 +43,7 @@ MongoDB Admin User: ${MONGODB_USER}
 MongoDB Admin Password: ${MONGODB_PASS}
 MongoDB App User: appuser
 MongoDB App Password: AppPassword123!
-Database: wizlab
+Database: securitylab
 EOF
 
 # Compress backup

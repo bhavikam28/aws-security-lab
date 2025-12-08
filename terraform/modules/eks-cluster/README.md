@@ -73,7 +73,7 @@ module "eks" {
 
   tags = {
     Environment = "lab"
-    Project     = "wiz-exercise"
+    Project     = "aws-security-lab"
   }
 }
 ```

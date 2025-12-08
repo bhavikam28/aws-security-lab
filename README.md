@@ -4,111 +4,130 @@
 ![Terraform](https://img.shields.io/badge/terraform-%235835CC.svg?style=for-the-badge&logo=terraform&logoColor=white)
 ![Kubernetes](https://img.shields.io/badge/kubernetes-%23326ce5.svg?style=for-the-badge&logo=kubernetes&logoColor=white)
 ![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white)
+![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=for-the-badge&logo=go&logoColor=white)
 
-> **A comprehensive AWS security architecture demonstrating cloud vulnerabilities, attack path analysis, privilege escalation vectors, and detection engineering.**
+> **A comprehensive AWS security architecture demonstrating cloud infrastructure, DevSecOps pipelines, container security, and production-grade deployment patterns.**
 
 ---
 
 ## 🎯 Project Overview
 
-This repository showcases advanced cloud security engineering through a production-grade AWS environment that intentionally includes security misconfigurations for educational and demonstration purposes. It demonstrates:
+This repository showcases advanced cloud security engineering through a production-grade AWS environment. It demonstrates:
 
-- **Infrastructure as Code**: Enterprise-grade Terraform modules
+- **Infrastructure as Code**: Enterprise-grade Terraform modules with remote state management
 - **Cloud Security Architecture**: Multi-tier AWS environment with network isolation
-- **Kubernetes Security**: EKS cluster with RBAC configurations
-- **Attack Path Analysis**: Complete exploitation chains with detailed documentation
-- **Detection Engineering**: Native AWS security controls and monitoring
-- **DevSecOps**: Automated security scanning in CI/CD pipelines
-
-### 🎓 Learning Outcomes
-
-- Understanding real-world cloud security vulnerabilities
-- IAM privilege escalation techniques
-- Kubernetes RBAC exploitation
-- Network security architecture
-- Security control implementation and limitations
-- Attack surface analysis methodology
+- **Kubernetes Security**: EKS cluster with RBAC configurations and pod security
+- **DevSecOps Pipelines**: Automated security scanning in CI/CD workflows
+- **Container Security**: Multi-stage Docker builds with vulnerability scanning
 
 ---
 
 ## 🏗️ Architecture
 
-### High-Level Design
+### High-Level Architecture Diagram
+
+![Architecture Diagram](docs/diagrams/architecture.png)
 
 ```
-Internet
-   ↓
-Load Balancer (ALB)
-   ↓
-┌─────────────────────────────────────┐
-│           VPC (10.0.0.0/16)         │
-│                                     │
-│  Public Subnet    Private Subnets  │
-│  ┌──────────┐    ┌──────────────┐  │
-│  │ Database │    │ EKS Cluster  │  │
-│  │   EC2    │←───│  Kubernetes  │  │
-│  └────┬─────┘    └──────────────┘  │
-│       │                             │
-│       ↓                             │
-│  ┌──────────┐                       │
-│  │ S3 Backup│                       │
-│  └──────────┘                       │
-└─────────────────────────────────────┘
+                              ┌─────────────────┐
+                              │    Internet     │
+                              └────────┬────────┘
+                                       │
+                              ┌────────▼────────┐
+                              │   Route 53 /    │
+                              │   CloudFront    │
+                              └────────┬────────┘
+                                       │
+┌──────────────────────────────────────┼──────────────────────────────────────┐
+│                             AWS Cloud│(us-east-1)                           │
+│  ┌───────────────────────────────────┼───────────────────────────────────┐  │
+│  │                          VPC (10.0.0.0/16)                            │  │
+│  │                                   │                                    │  │
+│  │   ┌──────────────────────────────▼────────────────────────────────┐   │  │
+│  │   │              Public Subnets (10.0.1.0/24, 10.0.2.0/24)        │   │  │
+│  │   │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │   │  │
+│  │   │  │     ALB     │  │ NAT Gateway │  │   MongoDB EC2       │   │   │  │
+│  │   │  │  (Ingress)  │  │             │  │   (t3.small)        │   │   │  │
+│  │   │  └──────┬──────┘  └─────────────┘  └─────────────────────┘   │   │  │
+│  │   └─────────┼─────────────────────────────────────────────────────┘   │  │
+│  │             │                                                          │  │
+│  │   ┌─────────▼─────────────────────────────────────────────────────┐   │  │
+│  │   │           Private Subnets (10.0.10.0/24, 10.0.11.0/24)        │   │  │
+│  │   │  ┌────────────────────────────────────────────────────────┐   │   │  │
+│  │   │  │                    EKS Cluster                         │   │   │  │
+│  │   │  │   ┌─────────┐  ┌─────────┐  ┌─────────┐               │   │   │  │
+│  │   │  │   │  Pod 1  │  │  Pod 2  │  │  Pod N  │               │   │   │  │
+│  │   │  │   │ todo-app│  │ todo-app│  │ todo-app│               │   │   │  │
+│  │   │  │   └─────────┘  └─────────┘  └─────────┘               │   │   │  │
+│  │   │  └────────────────────────────────────────────────────────┘   │   │  │
+│  │   └───────────────────────────────────────────────────────────────┘   │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+│                                                                              │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐ │
+│  │     ECR     │  │ CloudTrail  │  │ AWS Config  │  │    S3 Buckets       │ │
+│  │  (Images)   │  │  (Logging)  │  │(Compliance) │  │ (Backups/State)     │ │
+│  └─────────────┘  └─────────────┘  └─────────────┘  └─────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Components
 
-| Component | Purpose | Security Focus |
-|-----------|---------|----------------|
-| VPC & Networking | Multi-AZ network isolation | Network exposure, flow logs |
-| EC2 Database | MongoDB instance | Outdated software, public access |
-| EKS Cluster | Kubernetes container platform | RBAC, pod security |
-| S3 Storage | Backup storage | Public access, encryption |
-| Security Controls | CloudTrail, Config, GuardDuty | Detection vs prevention |
+| Component | Purpose | Technology |
+|-----------|---------|------------|
+| **VPC & Networking** | Multi-AZ network isolation | Public/Private Subnets, NAT Gateway, IGW |
+| **EKS Cluster** | Container orchestration | Kubernetes, ALB Ingress Controller |
+| **EC2 Database** | MongoDB database server | Ubuntu 20.04, MongoDB 4.4 |
+| **S3 Storage** | Backups and Terraform state | Encrypted buckets with versioning |
+| **ECR** | Container image registry | Docker images with scanning |
+| **Security Controls** | Audit and compliance | CloudTrail, AWS Config, VPC Flow Logs |
 
 ---
 
-## ⚠️ Intentional Security Issues
+## 🔄 CI/CD Pipelines
 
-This lab includes **documented security vulnerabilities** for educational purposes:
+This project implements three automated pipelines using GitHub Actions with OIDC authentication (no stored credentials).
 
-### 1. Network Exposure
+### Pipeline 1: Infrastructure Security Scan
 
-- ✗ SSH accessible from internet (0.0.0.0/0)
-- ✗ Database port exposed publicly
-- ✗ No network segmentation controls
+![Security Scan Pipeline](docs/diagrams/pipeline-security-scan.png)
 
-### 2. Identity & Access Management
+**Trigger:** Push events to `terraform/**` paths.
 
-- ✗ Overly permissive IAM roles (ec2:*, iam:PassRole)
-- ✗ Privilege escalation paths
-- ✗ No permission boundaries
+**Workflow Steps:**
+- **Checkout Code:** Fetches the latest Terraform configuration from the repository.
+- **Checkov Scan:** Policy-as-code checks against CIS benchmarks (103 passed, 70 findings).
+- **tfsec Scan:** Terraform-specific static analysis (114 issues detected).
+- **Trivy Scan:** IaC vulnerability detection (70 misconfigurations).
+- **Generate Report:** Consolidates findings into a comprehensive security report in GitHub Job Summary.
 
-### 3. Kubernetes Security
+### Pipeline 2: Application Build & Delivery
 
-- ✗ Cluster-admin privileges on application pods
-- ✗ Privileged containers
-- ✗ Secrets in environment variables
+![Container Build Pipeline](docs/diagrams/pipeline-container-build.png)
 
-### 4. Data Protection
+**Trigger:** Push events to `application/**` paths.
 
-- ✗ Public S3 buckets
-- ✗ Unencrypted storage
-- ✗ Hardcoded credentials
+**Workflow Steps:**
+- **Build:** Creates the Docker image using a multi-stage build process (Golang 1.19 builder → Alpine 3.17 runner).
+- **Container Scanning:** Runs triple-threat scan using Trivy, Grype, and Snyk to detect CVEs in OS layers and application dependencies.
+- **SBOM Generation:** Generates a Software Bill of Materials using Syft for supply chain visibility.
+- **Push:** Uploads the tagged artifact to Amazon ECR.
+- **Deploy:** Updates Kubernetes manifests with the new image tag, injects MongoDB connection string from Terraform outputs into Kubernetes Secrets, and performs a rolling update on the EKS cluster.
+- **Validation:** Executes `kubectl exec` to verify the presence of the verification file inside the running pod.
 
-### 5. Software Vulnerabilities
+### Pipeline 3: Infrastructure Deployment (Terraform)
 
-- ✗ Outdated operating system (Ubuntu 20.04)
-- ✗ Vulnerable database version (MongoDB 4.4.x)
-- ✗ Unpatched container images
+![Terraform Deploy Pipeline](docs/diagrams/pipeline-terraform-deploy.png)
 
-Each vulnerability includes:
+**Trigger:** Push events to `terraform/**` paths.
 
-- Attack vector documentation
-- Exploitation steps
-- Real-world CVE references
-- Business impact analysis
-- Remediation guidance
+**Workflow Steps:**
+- **Format Check:** Runs `terraform fmt -check` to enforce consistent code formatting standards across all `.tf` files.
+- **Validate:** Executes `terraform validate` for syntax verification and internal consistency checks.
+- **Infrastructure Security Scanning:** Runs a parallel matrix of three security scanners (Checkov, tfsec, Trivy).
+- **Plan:** Generates an execution plan previewing all infrastructure changes and saves to `tfplan` file for deterministic apply.
+- **Apply:** Provisions AWS infrastructure including VPC, EKS cluster, EC2 MongoDB, S3 buckets, ECR repository, and IAM roles.
+- **Outputs:** Exports critical values (EKS endpoint, MongoDB private IP, ECR URI) consumed by downstream pipelines.
 
 ---
 
@@ -116,8 +135,8 @@ Each vulnerability includes:
 
 ### Prerequisites
 
-- AWS Account (with appropriate permissions)
-- AWS CLI configured
+- AWS Account with appropriate permissions
+- AWS CLI configured (`aws configure`)
 - Terraform >= 1.6.0
 - kubectl >= 1.27
 - Docker Desktop
@@ -128,103 +147,122 @@ Each vulnerability includes:
 1. **Clone the repository**
 
 ```bash
-   git clone https://github.com/YOUR-USERNAME/aws-security-lab.git
-   cd aws-security-lab
+git clone https://github.com/YOUR-USERNAME/aws-security-lab.git
+cd aws-security-lab
 ```
 
 2. **Configure AWS credentials**
 
 ```bash
-   aws configure
-   # Enter your AWS Access Key ID, Secret Key, and region
+aws configure
+# Enter your AWS Access Key ID, Secret Key, and region (us-east-1)
 ```
 
-3. **Set up environment variables**
+3. **Set up Terraform backend** (S3 bucket and DynamoDB table for state)
 
 ```bash
-   cp .env.example .env
-   # Edit .env with your specific values
+# Create S3 bucket for Terraform state
+aws s3 mb s3://your-terraform-state-bucket --region us-east-1
+
+# Create DynamoDB table for state locking
+aws dynamodb create-table \
+  --table-name terraform-state-lock \
+  --attribute-definitions AttributeName=LockID,AttributeType=S \
+  --key-schema AttributeName=LockID,KeyType=HASH \
+  --billing-mode PAY_PER_REQUEST
 ```
 
 4. **Deploy infrastructure**
 
 ```bash
-   cd terraform/environments/lab
-   
-   # Copy and edit variables
-   cp terraform.tfvars.example terraform.tfvars
-   
-   # Initialize Terraform
-   terraform init
-   
-   # Review the plan
-   terraform plan
-   
-   # Deploy (takes ~15-20 minutes)
-   terraform apply
+cd terraform/environments/lab
+
+# Copy and edit variables
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars with your values
+
+# Initialize Terraform
+terraform init
+
+# Review the plan
+terraform plan
+
+# Deploy (takes ~15-20 minutes)
+terraform apply
 ```
 
 5. **Configure kubectl for EKS**
 
 ```bash
-   aws eks update-kubeconfig --name <cluster-name> --region <region>
-   kubectl get nodes
+aws eks update-kubeconfig --name aws-security-lab-cluster --region us-east-1
+kubectl get nodes
 ```
 
 6. **Deploy application**
 
 ```bash
-   cd ../../../kubernetes/manifests
-   kubectl apply -f .
+cd kubernetes/manifests
+kubectl apply -f .
 ```
 
 7. **Verify deployment**
 
 ```bash
-   kubectl get pods
-   kubectl get ingress
+kubectl get pods -n security-lab
+kubectl get ingress -n security-lab
 ```
 
 ---
 
-## 📚 Documentation
-
-- **[Architecture Overview](docs/architecture/overview.md)** - Detailed system design
-- **[Security Analysis](docs/security-analysis/vulnerabilities.md)** - Vulnerability deep-dives
-- **[Attack Paths](docs/security-analysis/attack-paths.md)** - Exploitation scenarios
-- **[Deployment Guide](docs/guides/deployment.md)** - Step-by-step setup
-- **[Demonstration Guide](docs/guides/demonstration.md)** - How to present this project
-
----
-
-## 🔍 Security Analysis
-
-### Attack Path Example
+## 📁 Project Structure
 
 ```
-1. Internet Reconnaissance
-   ↓ (Port scan discovers SSH)
-   
-2. SSH Brute Force / CVE Exploitation
-   ↓ (Gain access to EC2 instance)
-   
-3. IAM Role Compromise
-   ↓ (Extract temporary credentials)
-   
-4. Privilege Escalation
-   ↓ (Use iam:PassRole to create admin instance)
-   
-5. Lateral Movement to EKS
-   ↓ (Access Kubernetes cluster)
-   
-6. Pod Compromise
-   ↓ (Exploit cluster-admin RBAC)
-   
-7. Data Exfiltration
-   ↓ (Access public S3 backups)
+aws-security-lab/
+├── .github/
+│   └── workflows/
+│       ├── container-build.yml      # Container build & deploy pipeline
+│       ├── infrastructure-scan.yml  # Security scanning pipeline
+│       └── terraform-deploy.yml     # Infrastructure deployment pipeline
+├── application/
+│   ├── src/                         # Go application source code
+│   │   ├── controllers/             # API controllers
+│   │   ├── database/                # MongoDB connection
+│   │   ├── models/                  # Data models
+│   │   ├── auth/                    # JWT authentication
+│   │   └── assets/                  # Frontend HTML/CSS/JS
+│   ├── Dockerfile                   # Multi-stage Docker build
+│   └── README.md
+├── kubernetes/
+│   └── manifests/
+│       ├── namespace.yaml           # Namespace definition
+│       ├── deployment.yaml          # Application deployment
+│       ├── service.yaml             # ClusterIP service
+│       ├── ingress.yaml             # ALB Ingress
+│       ├── secret.yaml              # Application secrets
+│       ├── configmap.yaml           # Configuration
+│       ├── rbac.yaml                # RBAC policies
+│       └── serviceaccount.yaml      # Service account
+├── terraform/
+│   ├── environments/
+│   │   └── lab/                     # Lab environment configuration
+│   │       ├── main.tf              # Main configuration
+│   │       ├── variables.tf         # Variable definitions
+│   │       ├── outputs.tf           # Output values
+│   │       └── backend.tf           # S3 backend config
+│   └── modules/
+│       ├── vpc/                     # VPC module
+│       ├── eks-cluster/             # EKS cluster module
+│       ├── ec2-database/            # MongoDB EC2 module
+│       ├── storage/                 # S3 buckets module
+│       ├── ecr/                     # ECR repository module
+│       └── security-controls/       # CloudTrail, Config module
+├── scripts/
+│   ├── setup/                       # Setup scripts
+│   ├── validation/                  # Deployment validation
+│   └── cleanup/                     # Resource cleanup
+└── docs/
+    └── diagrams/                    # Architecture diagrams
 ```
-
-See [Attack Paths Documentation](docs/security-analysis/attack-paths.md) for complete analysis.
 
 ---
 
@@ -232,80 +270,21 @@ See [Attack Paths Documentation](docs/security-analysis/attack-paths.md) for com
 
 ### Implemented Controls
 
-| Control | Type | Purpose | Effectiveness |
-|---------|------|---------|---------------|
-| CloudTrail | Detective | API audit logging | High (if monitored) |
-| AWS Config | Detective | Compliance monitoring | Medium (15min delay) |
-| GuardDuty | Detective | Threat detection | Medium (post-incident) |
-| Security Hub | Aggregation | Centralized findings | Low (without action) |
-| VPC Flow Logs | Detective | Network forensics | Low (requires analysis) |
+| Control | Type | Purpose |
+|---------|------|---------|
+| **CloudTrail** | Detective | API audit logging for all AWS API calls |
+| **AWS Config** | Detective | Compliance monitoring and configuration tracking |
+| **VPC Flow Logs** | Detective | Network traffic analysis |
+| **Security Groups** | Preventive | Network access control |
+| **IAM Roles** | Preventive | Least privilege access |
+| **S3 Encryption** | Preventive | Data protection at rest |
 
-### Detection Gaps
+### CI/CD Security
 
-This lab demonstrates why **detection alone is insufficient**:
-
-- Config rules detect issues ~15 minutes after creation
-- GuardDuty alerts on active exploitation (too late)
-- Security Hub aggregates but doesn't prevent
-- No automated remediation
-
----
-
-## 🔄 CI/CD Pipelines
-
-### Infrastructure Pipeline
-
-- Terraform format validation
-- Security scanning (Checkov, tfsec, Trivy)
-- Plan generation and review
-- Automated deployment
-
-### Container Pipeline
-
-- Docker image build
-- Multi-scanner analysis (Trivy, Grype, Snyk)
-- Vulnerability reporting
-- ECR push and deployment
-
----
-
-## 📊 Project Structure
-
-```
-aws-security-lab/
-├── terraform/          # Infrastructure as Code
-├── kubernetes/         # Container orchestration
-├── application/        # Sample application
-├── scripts/           # Automation scripts
-└── docs/              # Comprehensive documentation
-```
-
----
-
-## 🎯 Use Cases
-
-This project is ideal for:
-
-- **Security Engineers**: Understanding cloud attack vectors
-- **DevOps Teams**: Implementing security in IaC
-- **Cloud Architects**: Designing secure architectures
-- **Penetration Testers**: Learning cloud exploitation
-- **Hiring Managers**: Evaluating candidate expertise
-- **Students**: Learning cloud security concepts
-
----
-
-## ⚠️ Important Disclaimer
-
-**This infrastructure contains intentional security vulnerabilities.**
-
-- ❌ DO NOT deploy in production AWS accounts
-- ❌ DO NOT use with real customer data
-- ❌ DO NOT connect to corporate networks
-- ✅ Use in isolated demo/training accounts only
-- ✅ Destroy resources when not in use (costs apply)
-
-Estimated AWS costs: $50-100/month if left running.
+- **OIDC Authentication**: No long-lived credentials stored in GitHub
+- **Infrastructure Scanning**: Checkov, tfsec, Trivy for IaC security
+- **Container Scanning**: Trivy, Grype, Snyk for vulnerability detection
+- **SBOM Generation**: Software Bill of Materials for supply chain security
 
 ---
 
@@ -317,11 +296,27 @@ kubectl delete -f kubernetes/manifests/
 
 # Destroy AWS infrastructure
 cd terraform/environments/lab
-terraform destroy
+terraform destroy -auto-approve
 
 # Verify all resources deleted
 aws ec2 describe-instances --filters "Name=tag:Project,Values=aws-security-lab"
 ```
+
+---
+
+## 💰 Cost Estimation
+
+| Resource | Monthly Cost (Estimate) |
+|----------|------------------------|
+| EKS Control Plane | $73 |
+| EC2 Nodes (2x t3.small) | $30 |
+| EC2 MongoDB (t3.small) | $15 |
+| NAT Gateway | $32 |
+| ALB | $16-22 |
+| S3 Storage | $1-5 |
+| **Total** | **~$170-180/month** |
+
+**Tip**: Scale down nodes to 0 and stop EC2 instances when not in use to reduce costs.
 
 ---
 
@@ -347,23 +342,17 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 **Bhavika Mantri**
 
 - Cloud Security Engineer
-- Expertise: Cloud Security, Kubernetes, DevSecOps, AWS Architecture
+- Expertise: AWS, Kubernetes, Terraform, DevSecOps, Cloud Architecture
 
 ---
 
 ## 🙏 Acknowledgments
 
-- AWS Security Best Practices documentation
-- Kubernetes Security documentation
-- OWASP Cloud Security Project
+- AWS Well-Architected Framework
+- Kubernetes Security Best Practices
 - CIS AWS Foundations Benchmark
+- OWASP Cloud Security Project
 
 ---
 
-## 📬 Contact
-
-For questions about this project, feel free to open an issue or reach out via LinkedIn.
-
----
-
-**Built with ☁️ and 🔐 to advance cloud security knowledge**
+**Built with ☁️ and 🔐 to demonstrate cloud security engineering**

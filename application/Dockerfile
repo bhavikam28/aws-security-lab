@@ -44,14 +44,13 @@ COPY --from=builder /build/todo-app .
 # Copy assets directory
 COPY --from=builder /build/assets ./assets
 
-# INTENTIONAL: Copy wizexercise.txt file
-# This file contains the name and demonstrates custom file inclusion
-# Updated: Trigger new workflow run with latest code
-COPY src/wizexercise.txt ./wizexercise.txt
+# Copy verification.txt file for deployment validation
+# This file demonstrates custom file inclusion in container images
+COPY src/verification.txt ./verification.txt
 
-# Verify wizexercise.txt exists
-RUN cat wizexercise.txt && \
-    echo "wizexercise.txt verified in container image"
+# Verify file exists in container
+RUN cat verification.txt && \
+    echo "verification.txt verified in container image"
 
 # Expose port
 EXPOSE 8080

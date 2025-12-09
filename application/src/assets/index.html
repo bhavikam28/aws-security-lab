@@ -45,6 +45,39 @@
             color: var(--text-primary);
             min-height: 100vh;
             line-height: 1.6;
+            position: relative;
+        }
+
+        /* Premium Blue Gradient Background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(ellipse 100% 60% at 0% 0%, rgba(99, 102, 241, 0.08), transparent),
+                radial-gradient(ellipse 80% 50% at 100% 0%, rgba(139, 92, 246, 0.06), transparent),
+                radial-gradient(ellipse 60% 40% at 50% 100%, rgba(59, 130, 246, 0.05), transparent),
+                linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #eef2ff 100%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                linear-gradient(rgba(99, 102, 241, 0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(99, 102, 241, 0.015) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
         }
 
         /* Premium Hero Background */
@@ -170,6 +203,8 @@
             max-width: 1300px;
             margin: 0 auto;
             padding: 40px;
+            position: relative;
+            z-index: 1;
         }
 
         .tab-content { display: none; animation: fadeIn 0.3s ease; }
@@ -267,13 +302,24 @@
         }
 
         .stat-card {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 16px;
             padding: 28px;
             text-align: center;
             transition: all 0.3s;
             box-shadow: var(--shadow);
+            position: relative;
+        }
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--gradient-accent);
+            border-radius: 16px 16px 0 0;
         }
         .stat-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-xl); }
 
@@ -297,6 +343,8 @@
             max-width: 1300px;
             margin: 0 auto;
             padding: 60px 40px;
+            position: relative;
+            z-index: 1;
         }
 
         /* Section Headers */
@@ -326,12 +374,22 @@
         }
 
         .attack-card {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 16px;
             overflow: hidden;
             transition: all 0.3s;
             box-shadow: var(--shadow);
+            position: relative;
+        }
+        .attack-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--gradient-accent);
         }
         .attack-card:hover { 
             border-color: var(--accent); 
@@ -452,13 +510,24 @@
         }
 
         .topic-card {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 16px;
             padding: 28px;
             cursor: pointer;
             transition: all 0.3s;
             box-shadow: var(--shadow);
+            position: relative;
+        }
+        .topic-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--gradient-accent);
+            border-radius: 16px 16px 0 0;
         }
         .topic-card:hover { 
             border-color: var(--accent); 
@@ -499,12 +568,13 @@
         }
 
         .scanner-panel {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 12px;
             display: flex;
             flex-direction: column;
             overflow: hidden;
+            box-shadow: var(--shadow);
         }
 
         .panel-header {
@@ -657,7 +727,7 @@
         }
 
         .lesson-card {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 16px;
             overflow: hidden;
@@ -761,7 +831,7 @@
         }
 
         .resource-card {
-            background: var(--bg-secondary);
+            background: linear-gradient(to bottom, #ffffff, #f8faff);
             border: 1px solid var(--border);
             border-radius: 14px;
             padding: 24px;

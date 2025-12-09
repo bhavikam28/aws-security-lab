@@ -681,42 +681,88 @@
 
             <div class="attack-section">
                 <div class="section-header">
-                    <h2 class="section-title">⚔️ Attack Path Analysis</h2>
-                    <span style="color: var(--text-muted); font-size: 13px;">Click any node for details</span>
+                    <h2 class="section-title">⚔️ Attack Paths in This Architecture</h2>
+                    <span style="color: var(--text-muted); font-size: 13px;">Click any card for detailed attack chain</span>
                 </div>
-                <div class="attack-flow">
-                    <div class="attack-step">
-                        <div class="attack-node critical" onclick="showAttackModal('ssh')">
-                            <div class="attack-node-icon">🌐</div>
-                            <div class="attack-node-label">SSH Exposed</div>
+                
+                <!-- Attack Paths Grid -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 20px;">
+                    
+                    <!-- Attack Path 1 -->
+                    <div class="attack-card" onclick="showAttackPath('path1')" style="background: linear-gradient(135deg, #fef2f2, #fee2e2); border: 2px solid #dc2626; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">🔓</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #dc2626;">Path 1: SSH → Full Compromise</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #7f1d1d; line-height: 1.5;">SSH exposed to internet → EC2 compromise → IAM credential theft via IMDSv1 → Privilege escalation → EKS takeover → Complete breach</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #dc2626; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">CRITICAL</span>
+                            <span style="background: #fecaca; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-size: 10px;">10 Steps</span>
                         </div>
                     </div>
-                    <span class="attack-arrow">→</span>
-                    <div class="attack-step">
-                        <div class="attack-node high" onclick="showAttackModal('ec2')">
-                            <div class="attack-node-icon">🖥️</div>
-                            <div class="attack-node-label">EC2 Compromise</div>
+                    
+                    <!-- Attack Path 2 -->
+                    <div class="attack-card" onclick="showAttackPath('path2')" style="background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 2px solid #ea580c; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">📦</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #ea580c;">Path 2: Public S3 → Data Exfiltration</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #9a3412; line-height: 1.5;">Discover S3 via DNS enumeration → List public bucket → Download backup files → Extract credentials → Direct database access</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #ea580c; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">HIGH</span>
+                            <span style="background: #fed7aa; color: #9a3412; padding: 4px 8px; border-radius: 4px; font-size: 10px;">7 Steps</span>
                         </div>
                     </div>
-                    <span class="attack-arrow">→</span>
-                    <div class="attack-step">
-                        <div class="attack-node critical" onclick="showAttackModal('iam')">
-                            <div class="attack-node-icon">🔑</div>
-                            <div class="attack-node-label">IAM Escalation</div>
+                    
+                    <!-- Attack Path 3 -->
+                    <div class="attack-card" onclick="showAttackPath('path3')" style="background: linear-gradient(135deg, #fef2f2, #fee2e2); border: 2px solid #dc2626; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">☸️</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #dc2626;">Path 3: EKS Public API → Cluster Takeover</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #7f1d1d; line-height: 1.5;">Access public EKS endpoint → Use stolen ServiceAccount token → Escalate to cluster-admin → Deploy privileged pod → Container escape</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #dc2626; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">CRITICAL</span>
+                            <span style="background: #fecaca; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-size: 10px;">8 Steps</span>
                         </div>
                     </div>
-                    <span class="attack-arrow">→</span>
-                    <div class="attack-step">
-                        <div class="attack-node critical" onclick="showAttackModal('eks')">
-                            <div class="attack-node-icon">☸️</div>
-                            <div class="attack-node-label">EKS Takeover</div>
+                    
+                    <!-- Attack Path 4 -->
+                    <div class="attack-card" onclick="showAttackPath('path4')" style="background: linear-gradient(135deg, #fff7ed, #ffedd5); border: 2px solid #ea580c; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">🍃</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #ea580c;">Path 4: MongoDB Exposed → Database Breach</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #9a3412; line-height: 1.5;">Port scan discovers MongoDB 27017 → Exploit CVE-2021-20329 → Direct database connection → Enumerate all collections → Full data dump</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #ea580c; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">HIGH</span>
+                            <span style="background: #fed7aa; color: #9a3412; padding: 4px 8px; border-radius: 4px; font-size: 10px;">7 Steps</span>
                         </div>
                     </div>
-                    <span class="attack-arrow">→</span>
-                    <div class="attack-step">
-                        <div class="attack-node high" onclick="showAttackModal('s3')">
-                            <div class="attack-node-icon">📦</div>
-                            <div class="attack-node-label">Data Breach</div>
+                    
+                    <!-- Attack Path 5 -->
+                    <div class="attack-card" onclick="showAttackPath('path5')" style="background: linear-gradient(135deg, #fef2f2, #fee2e2); border: 2px solid #dc2626; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">🐛</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #dc2626;">Path 5: SSRF/IMDS → Lateral Movement</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #7f1d1d; line-height: 1.5;">Exploit SSRF vulnerability → Query IMDSv1 at 169.254.169.254 → Retrieve IAM credentials → Enumerate permissions → Access other EC2 & S3</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #dc2626; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">CRITICAL</span>
+                            <span style="background: #fecaca; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-size: 10px;">8 Steps</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Attack Path 6 -->
+                    <div class="attack-card" onclick="showAttackPath('path6')" style="background: linear-gradient(135deg, #fef2f2, #fee2e2); border: 2px solid #dc2626; border-radius: 16px; padding: 20px; cursor: pointer; transition: all 0.3s;">
+                        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                            <span style="font-size: 24px;">🚀</span>
+                            <h3 style="font-size: 16px; font-weight: 700; color: #dc2626;">Path 6: Privileged Container → Node Takeover</h3>
+                        </div>
+                        <p style="font-size: 13px; color: #7f1d1d; line-height: 1.5;">Gain RCE in container → Detect privileged context → Mount host filesystem → Extract node secrets → Container escape via nsenter → Root on node</p>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <span style="background: #dc2626; color: white; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600;">CRITICAL</span>
+                            <span style="background: #fecaca; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-size: 10px;">9 Steps</span>
                         </div>
                     </div>
                 </div>
@@ -768,8 +814,64 @@ resource "aws_s3_bucket" "data" {
         <div class="tab-content" id="learn">
             <div class="learn-hero">
                 <h2>📚 Learn Cloud Security</h2>
-                <p>Interactive lessons on common cloud security misconfigurations and how to fix them</p>
+                <p>Interactive lessons on cloud security misconfigurations, attack techniques, and remediation strategies</p>
             </div>
+            
+            <!-- Attack Paths Section -->
+            <h3 style="font-size: 18px; font-weight: 700; margin: 32px 0 16px; display: flex; align-items: center; gap: 8px;">⚔️ Attack Path Deep Dives</h3>
+            <div class="lessons-grid">
+                <div class="lesson-card" onclick="showLesson('attackpath1')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #fef2f2, #fecaca);">🔓</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #fef2f2; color: #dc2626;">Attack Path</span>
+                        <h3 class="lesson-title">SSH → Full Account Compromise</h3>
+                        <p class="lesson-desc">Complete 10-step attack chain from exposed SSH to full AWS account takeover via IAM escalation.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('attackpath2')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #fff7ed, #fed7aa);">📦</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #fff7ed; color: #ea580c;">Attack Path</span>
+                        <h3 class="lesson-title">Public S3 → Data Exfiltration</h3>
+                        <p class="lesson-desc">How attackers discover and exploit public S3 buckets to steal sensitive backup data and credentials.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('attackpath3')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #eef2ff, #c7d2fe);">☸️</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #eef2ff; color: #6366f1;">Attack Path</span>
+                        <h3 class="lesson-title">EKS Public API → Cluster Takeover</h3>
+                        <p class="lesson-desc">Exploiting public Kubernetes API endpoints and RBAC misconfigurations for cluster compromise.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('attackpath4')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #ecfdf5, #a7f3d0);">🍃</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #ecfdf5; color: #059669;">Attack Path</span>
+                        <h3 class="lesson-title">MongoDB Exposed → Database Breach</h3>
+                        <p class="lesson-desc">Exploiting exposed MongoDB ports and outdated versions to gain complete database access.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('attackpath5')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #fef3c7, #fde68a);">🐛</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #fef3c7; color: #d97706;">Attack Path</span>
+                        <h3 class="lesson-title">SSRF/IMDS → Lateral Movement</h3>
+                        <p class="lesson-desc">Using Server-Side Request Forgery to steal IAM credentials from EC2 metadata service.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('attackpath6')">
+                    <div class="lesson-image" style="background: linear-gradient(135deg, #fce7f3, #fbcfe8);">🚀</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag" style="background: #fce7f3; color: #db2777;">Attack Path</span>
+                        <h3 class="lesson-title">Privileged Container → Node Takeover</h3>
+                        <p class="lesson-desc">Container escape techniques using privileged security contexts and host filesystem access.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Vulnerability Topics Section -->
+            <h3 style="font-size: 18px; font-weight: 700; margin: 40px 0 16px; display: flex; align-items: center; gap: 8px;">🛡️ Security Topics</h3>
             <div class="lessons-grid">
                 <div class="lesson-card" onclick="showLesson('ssh')">
                     <div class="lesson-image">🌐</div>
@@ -817,6 +919,22 @@ resource "aws_s3_bucket" "data" {
                         <span class="lesson-tag">Secrets</span>
                         <h3 class="lesson-title">Hardcoded Credentials</h3>
                         <p class="lesson-desc">The risks of hardcoding secrets and better alternatives.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('container')">
+                    <div class="lesson-image">🐳</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Container</span>
+                        <h3 class="lesson-title">Container Escape Techniques</h3>
+                        <p class="lesson-desc">How privileged containers and docker.sock mounts enable host compromise.</p>
+                    </div>
+                </div>
+                <div class="lesson-card" onclick="showLesson('mongodb')">
+                    <div class="lesson-image">🍃</div>
+                    <div class="lesson-content">
+                        <span class="lesson-tag">Database</span>
+                        <h3 class="lesson-title">MongoDB Security</h3>
+                        <p class="lesson-desc">Risks of exposed MongoDB ports and importance of authentication.</p>
                     </div>
                 </div>
             </div>
@@ -937,7 +1055,105 @@ resource "aws_s3_bucket" "data" {
             `}
         };
 
+        // Attack Path Details
+        const attackPaths = {
+            path1: { title: '🔓 Attack Path 1: SSH → Full Compromise', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (10 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Internet Entry Point</strong> - Attacker scans for open ports</li>
+                    <li><strong>SSH Exposed (Port 22)</strong> - Security group allows 0.0.0.0/0</li>
+                    <li><strong>Brute Force / CVE Exploit</strong> - Gain shell access to EC2</li>
+                    <li><strong>Extract IAM Credentials</strong> - Query IMDSv1 at 169.254.169.254</li>
+                    <li><strong>Abuse IAM Role</strong> - Role has ec2:*, iam:PassRole, s3:*</li>
+                    <li><strong>Launch Admin EC2</strong> - Create new instance with admin role</li>
+                    <li><strong>Access EKS via Public API</strong> - Kubernetes endpoint is public</li>
+                    <li><strong>Deploy Privileged Pod</strong> - Use cluster-admin RBAC</li>
+                    <li><strong>Container Escape</strong> - Mount docker.sock, use nsenter</li>
+                    <li><strong>🚨 FULL AWS ACCOUNT COMPROMISE</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Restrict SSH to VPN/bastion only<br>• Use IMDSv2 (http_tokens = required)<br>• Apply least privilege IAM<br>• Make EKS endpoint private<br>• Use Pod Security Standards</p></div>
+            `},
+            path2: { title: '📦 Attack Path 2: Public S3 → Data Exfiltration', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (7 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Internet Entry Point</strong> - Attacker performs reconnaissance</li>
+                    <li><strong>Discover S3 Bucket</strong> - DNS enumeration, GitHub search, or guessing</li>
+                    <li><strong>List Bucket Contents</strong> - Public ACL allows ListBucket</li>
+                    <li><strong>Download Backup Files</strong> - aws s3 cp --no-sign-request</li>
+                    <li><strong>Extract Credentials</strong> - Backups contain credentials.txt</li>
+                    <li><strong>Direct Database Access</strong> - Use extracted MongoDB credentials</li>
+                    <li><strong>🚨 COMPLETE DATA BREACH</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Enable S3 Block Public Access<br>• Use private ACLs<br>• Encrypt backups with KMS<br>• Never store credentials in backups<br>• Enable S3 access logging</p></div>
+            `},
+            path3: { title: '☸️ Attack Path 3: EKS Public API → Cluster Takeover', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (8 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Internet Entry Point</strong> - Attacker finds EKS endpoint</li>
+                    <li><strong>Access Public EKS API</strong> - Endpoint allows public access</li>
+                    <li><strong>Obtain Stolen Token</strong> - ServiceAccount token from compromised pod</li>
+                    <li><strong>Escalate to cluster-admin</strong> - Overly permissive RBAC binding</li>
+                    <li><strong>Deploy Malicious Pod</strong> - Create privileged pod with hostPID</li>
+                    <li><strong>Container Escape</strong> - Use nsenter to escape to host</li>
+                    <li><strong>Access EC2 Node</strong> - Full root access on worker node</li>
+                    <li><strong>🚨 COMPLETE CLUSTER TAKEOVER</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Make EKS endpoint private<br>• Use namespace-scoped RBAC<br>• Apply Pod Security Standards (restricted)<br>• Disable automountServiceAccountToken<br>• Use network policies</p></div>
+            `},
+            path4: { title: '🍃 Attack Path 4: MongoDB Exposed → Database Breach', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (7 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Internet Entry Point</strong> - Attacker scans for databases</li>
+                    <li><strong>Port Scan</strong> - Discovers MongoDB on port 27017</li>
+                    <li><strong>Exploit CVE-2021-20329</strong> - MongoDB 4.4 vulnerability</li>
+                    <li><strong>Establish Connection</strong> - Direct access to database</li>
+                    <li><strong>Enumerate Collections</strong> - List all databases and collections</li>
+                    <li><strong>Execute Full Dump</strong> - mongodump extracts all data</li>
+                    <li><strong>🚨 COMPLETE DATABASE BREACH</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Never expose database to internet<br>• Use security groups to restrict access<br>• Enable authentication<br>• Keep MongoDB updated<br>• Use VPC private subnets</p></div>
+            `},
+            path5: { title: '🐛 Attack Path 5: SSRF/IMDS → Lateral Movement', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (8 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Exploit SSRF Vulnerability</strong> - Application makes server-side requests</li>
+                    <li><strong>Query IMDSv1</strong> - Request to http://169.254.169.254</li>
+                    <li><strong>Retrieve IAM Credentials</strong> - Get AccessKeyId, SecretAccessKey, Token</li>
+                    <li><strong>Enumerate IAM Permissions</strong> - Discover what role can do</li>
+                    <li><strong>Discover AWS Resources</strong> - List EC2s, S3 buckets, etc.</li>
+                    <li><strong>Access Other EC2s</strong> - Use SSM if permitted</li>
+                    <li><strong>Download S3 Data</strong> - Access permitted buckets</li>
+                    <li><strong>🚨 LATERAL MOVEMENT ACHIEVED</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Use IMDSv2 (http_tokens = required)<br>• Set metadata hop limit to 1<br>• Validate/sanitize all user inputs<br>• Use Web Application Firewall<br>• Apply least privilege IAM</p></div>
+            `},
+            path6: { title: '🚀 Attack Path 6: Privileged Container → Node Takeover', content: `
+                <div class="modal-section"><div class="modal-label">Attack Chain (9 Steps)</div>
+                <ol style="margin: 12px 0; padding-left: 20px; line-height: 1.8;">
+                    <li><strong>Gain RCE in Container</strong> - Exploit application vulnerability</li>
+                    <li><strong>Detect Privileged Context</strong> - Check security context capabilities</li>
+                    <li><strong>Mount Host Filesystem</strong> - Access /host or use hostPath</li>
+                    <li><strong>Extract Node Secrets</strong> - Read kubelet credentials</li>
+                    <li><strong>Container Escape via nsenter</strong> - nsenter -t 1 -m -u -i -n -p bash</li>
+                    <li><strong>Obtain Root on Node</strong> - Full host access</li>
+                    <li><strong>Access Node IAM Role</strong> - Query IMDS from node</li>
+                    <li><strong>Compromise Other Pods</strong> - Access all pods on node</li>
+                    <li><strong>🚨 COMPLETE NODE TAKEOVER</strong></li>
+                </ol></div>
+                <div class="modal-section modal-fix"><div class="modal-label">✅ Mitigations</div><p>• Never run privileged containers<br>• Apply Pod Security Standards (restricted)<br>• Drop all capabilities<br>• Use read-only root filesystem<br>• Don't mount docker.sock</p></div>
+            `}
+        };
+
         const lessons = {
+            // Attack Path Lessons
+            attackpath1: { title: '🔓 Attack Path: SSH → Full Compromise', content: attackPaths.path1.content },
+            attackpath2: { title: '📦 Attack Path: Public S3 → Data Exfiltration', content: attackPaths.path2.content },
+            attackpath3: { title: '☸️ Attack Path: EKS Public API → Cluster Takeover', content: attackPaths.path3.content },
+            attackpath4: { title: '🍃 Attack Path: MongoDB → Database Breach', content: attackPaths.path4.content },
+            attackpath5: { title: '🐛 Attack Path: SSRF/IMDS → Lateral Movement', content: attackPaths.path5.content },
+            attackpath6: { title: '🚀 Attack Path: Privileged Container → Node Takeover', content: attackPaths.path6.content },
+            
+            // Security Topic Lessons
             ssh: { title: '🌐 SSH Exposure Risks', content: `
                 <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Why exposing SSH to 0.0.0.0/0 is one of the most common and dangerous misconfigurations in cloud environments.</p></div>
                 <div class="modal-section"><div class="modal-label">Real-World Impact</div><p>• Over 47,000 SSH servers are attacked every day<br>• Average time to compromise: under 10 minutes<br>• Leads to cryptomining, ransomware, or lateral movement</p></div>
@@ -967,8 +1183,25 @@ resource "aws_s3_bucket" "data" {
                 <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Why hardcoding secrets in code, configs, or environment variables is dangerous.</p></div>
                 <div class="modal-section"><div class="modal-label">Where Secrets Leak</div><p>• Git repositories (even private ones)<br>• Docker images and layers<br>• Environment variables (visible in process list)<br>• Logs and error messages</p></div>
                 <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Use AWS Secrets Manager or Parameter Store<br>✅ Use IAM roles instead of access keys<br>✅ Implement secret rotation<br>✅ Scan for secrets with tools like truffleHog</p></div>
+            `},
+            container: { title: '🐳 Container Escape Techniques', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>How attackers escape from containers to compromise the underlying host system.</p></div>
+                <div class="modal-section"><div class="modal-label">Common Techniques</div><p>• <strong>Privileged mode</strong> - Full host capabilities<br>• <strong>Docker socket mount</strong> - Create new containers<br>• <strong>nsenter</strong> - Enter host namespaces<br>• <strong>hostPID/hostNetwork</strong> - Share host resources<br>• <strong>Kernel exploits</strong> - CVEs in container runtime</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Never run privileged containers<br>✅ Don't mount docker.sock<br>✅ Apply Pod Security Standards<br>✅ Use read-only root filesystem<br>✅ Drop all capabilities, add only what's needed</p></div>
+            `},
+            mongodb: { title: '🍃 MongoDB Security', content: `
+                <div class="modal-section"><div class="modal-label">What You'll Learn</div><p>Common MongoDB misconfigurations and how to secure your database.</p></div>
+                <div class="modal-section"><div class="modal-label">Common Issues</div><p>• <strong>No authentication</strong> - Default allows anonymous access<br>• <strong>Internet exposure</strong> - Port 27017 open to 0.0.0.0/0<br>• <strong>Outdated versions</strong> - Known CVEs like CVE-2021-20329<br>• <strong>No encryption</strong> - Data in transit/rest unprotected</p></div>
+                <div class="modal-section"><div class="modal-label">Key Takeaways</div><p>✅ Enable authentication always<br>✅ Use private subnets only<br>✅ Keep MongoDB updated<br>✅ Enable TLS encryption<br>✅ Use security groups to restrict access</p></div>
             `}
         };
+
+        function showAttackPath(pathId) {
+            const data = attackPaths[pathId];
+            document.getElementById('modalTitle').textContent = data.title;
+            document.getElementById('modalBody').innerHTML = data.content;
+            document.getElementById('modal').classList.add('active');
+        }
 
         function showAttackModal(type) {
             const data = attackDetails[type];
